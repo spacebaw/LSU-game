@@ -98,6 +98,10 @@ svg.ic{width:var(--icon);height:var(--icon);flex:none;fill:none;stroke:currentCo
 .row .k{color:var(--on-surface-variant);flex:0 0 auto;min-width:0}
 .row .v{text-align:right;font-weight:500}
 .row.bad .v{color:var(--error)}
+.row.good .v{color:var(--success)}
+/* hurricane pass: the Storm panel's at-risk rows (name · why · Show me · Prepare) */
+.pick-list .row.sp-risk{align-items:center;flex-wrap:wrap} .pick-list .row.sp-risk .k{flex:1 1 9rem;min-width:0;display:inline-flex;gap:.4rem;align-items:center;order:1} .pick-list .row.sp-risk .v,.pick-list .row.sp-risk .btn[data-act="prep"]{flex:0 0 auto;order:2;margin-left:auto} .pick-list .row.sp-risk .sp-dim{flex:1 1 20rem;order:5} .pick-list .row.sp-risk .btn[data-act="show"]{flex:0 0 auto;order:6}
+#sp-risk{border:1px solid var(--outline-variant);border-radius:var(--shape-sm);padding:1.2rem 1.4rem;margin:0 0 1.6rem}
 .row.water .v{color:var(--water)}
 .row.quote .v{font-style:italic;color:var(--on-surface-variant);text-align:left}
 .card-kicker,.panel-title{font:500 var(--fs-label)/1.2 var(--font);letter-spacing:var(--track-label);text-transform:uppercase;color:var(--on-surface-variant);margin-bottom:var(--sp-2)}

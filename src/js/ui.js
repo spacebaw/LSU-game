@@ -1946,6 +1946,15 @@
       const rate = call('terrain', 'subsidenceRate', s, i0, true); if (Number.isFinite(rate) && rate > 0) body.appendChild(row('Sinking', rate.toFixed(2) + ' ft/yr · dropped ' + fin(b.sunk, 0).toFixed(2) + ' ft'));
       if (r.wr) body.appendChild(row('Wind rating', meter(r.wr, 5, 'dot')));
       if (b.hp < 1) body.appendChild(row('Damage', Math.round((1 - fin(b.hp, 1)) * 100) + '%', 'bad'));
+      // hurricane pass: what the storm on the map can do to THIS building, and what its boards change ("Prepared: damage chance 40% → 18%")
+      const wf = (b.built >= 1 && !b.ruin && r.kind === 'footprint') ? call('weather', 'windField', s) : null;
+      if (wf) {
+        const sr = call('buildings', 'stormRisk', s, b.id), sw = sr && sr.wind, pc = function (v) { return Math.round(fin(v, 0) * 100) + '%'; };
+        const sl = sw ? row('Storm', sw.prepared ? 'Prepared: damage chance ' + pc(sw.chance0) + ' → ' + pc(sw.chance) : (sw.queued ? 'Crew queued (#' + sw.queued + (sw.inTime ? '' : ', too late') + '): damage chance ' + pc(sw.chance0) + ' → ' + pc(sw.chance0 * fin(P.storm.prepChanceMult, 0.45)) + ' once boarded' : 'In ' + (wf.name || 'the storm') + '\'s wind field: damage chance ' + pc(sw.chance0)), sw.prepared ? 'good' : 'bad') : (r.wr ? row('Storm', 'Outside ' + (wf.name || 'the storm') + '\'s wind field: the wind will not damage it') : null);
+        if (sl) { sl.id = 'insp-storm'; body.appendChild(sl); }
+        if (sr && sr.surge) { const sg = row('Surge', sr.surge.sure ? sr.surge.depth.toFixed(1) + ' ft of water at the forecast ' + sr.surge.H + ' ft · a levee or pilings, not boards' : 'Reached only if it comes in a category stronger (' + sr.surge.H + ' ft)'); sg.id = 'insp-surge'; body.appendChild(sg); }
+        if (sw && !sw.prepared && !sw.queued) { const qb = call('weather', 'prepQuote', s, 'boardUp', [b.id]); if (qb && (qb.ok || qb.cost > 0)) { const pb = action('Prepare · ' + money(qb.cost), function (st) { const q2 = call('weather', 'prepAction', st, 'boardUp', [b.id]); if (q2 && q2.ok) M.notify(st, { kind: 'money', text: 'Prepare ' + (b.name || r.name) + ' (' + money(q2.cost) + '): ' + q2.effectText, ttl: 6000, confirm: true }); return q2; }); pb.id = 'btn-insp-prepare'; pb.disabled = !qb.ok; if (!qb.ok) pb.title = qb.reason; acts.appendChild(pb); } }
+      }
       if (ef.shelter) body.appendChild(row('Shelter', String(ef.shelter)));
       const util = el('span', 'marks'); if (r.needsPower) util.appendChild(mark('Power', !!b.powered)); if (r.needsWater) util.appendChild(mark('Water', !!b.watered)); if (util.children.length) body.appendChild(row('Utilities', util));
       const risk = call('hydro', 'riskAt', s, i0); if (Number.isFinite(risk) && risk >= 0.3) body.appendChild(row('Flood risk', ft(risk) + ' after 2 in of rain', 'bad'));
@@ -3671,7 +3680,10 @@
     const st = call('weather', 'storm', s);
     if (st && !st.nearMiss && st.phase >= STORM.NAMED && st.phase <= STORM.LANDFALL) {
       const H = fin(call('weather', 'forecastSurge', s), 0); const g = H > 0 ? call('buildings', 'gaps', s, H) : null; const gl = g && Array.isArray(g.gaps) ? g.gaps : [];
-      const ring = gl.length ? 'ring open at ' + (gl[0].name || 'the shore') : (H > 0 ? 'ring holds at ' + H.toFixed(0) + ' ft' : '');
+      // hurricane pass: the strip counts what the storm can damage ("ring holds at 8 ft" showed on a campus with no levee at all and 17 buildings below the surge)
+      const rk = st.phase < STORM.LANDFALL ? call('buildings', 'stormRisk', s) : null;
+      const ring = rk ? (rk.wind ? rk.wind + ' in its wind field, ' + rk.prepared + ' prepared' : 'nothing in its wind field') + (rk.water ? ' · ' + rk.water + ' below the surge' : '') + (gl.length ? ' · ring open at ' + (gl[0].name || 'the shore') : '')
+        : (gl.length ? 'ring open at ' + (gl[0].name || 'the shore') : (H > 0 ? 'ring holds at ' + H.toFixed(0) + ' ft' : ''));
       const days = Math.max(0, fin(st.landfallDay, day) - day);
       return { icon: 'cyclone', text: (st.name || 'Hurricane') + ' · Cat ' + fin(st.forecastCat || st.cat, 1) + (st.phase >= STORM.LANDFALL ? ' · landfall' : ' · landfall in ' + days + (days === 1 ? ' day' : ' days')) + (ring ? ' · ' + ring : ''), action: { label: 'Prepare', fn: function () { M.openPanel('storm'); } }, kind: 'danger' };
     }

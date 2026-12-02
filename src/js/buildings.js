@@ -145,6 +145,7 @@
       fillMask: null, fillRev: -1,   // L3: Uint8Array (stage + 1 per tile of a run in progress), rebuilt when state.fill.rev changes
       pendingPulses: [],
       pendingRolls: false, rollsApplied: false, toppled: [],
+      windRoll: null, surgeHits: [], surgeCost: 0, risk: null,   // hurricane pass: this storm's wind roll ({key, hits: Map id → hit, …}), the buildings its surge stood in, the at-risk table
       boilWindow: false, boilWaterFlag: false,
       gatorClosedTick: -1, gatorClosedIds: new Set(),
       statsCache: null, statsDay: -1, statsTick: -1,
@@ -3310,22 +3311,143 @@
     return false;
   }
   function stormCat(state) { const st = state.storms && state.storms.current; return st ? Math.max(1, Math.min(5, fin(st.cat, 1))) : 0; }
-  /** wind pulse n (1–4) carrying `share` of the storm's total (GDD §6.2 Wind damage) */
+  // ---------------------------------------------------------------------------
+  // hurricane pass: who is at risk, the wind roll, the surge's hit (GDD §6.2 Wind damage / The forecast)
+  // ---------------------------------------------------------------------------
+  function clampCat(c) { return Math.max(1, Math.min(5, Math.round(fin(c, 1)))); }
+  /** the real storm whose wind field is on the map (named → landfall), else null */
+  function fieldStorm(state) { const st = state.storms && state.storms.current; return (st && !st.nearMiss && st.wind && st.phase >= BSU.STORM.NAMED && st.phase <= BSU.STORM.LANDFALL) ? st : null; }
+  /** do this building's boards cover the storm (up now and through the landfall)? */
+  function boardsCover(b, st, day) { const u = fin(b.data && b.data.boardedUntil, -1); return u >= day && u >= (st.phase < BSU.STORM.LANDFALL ? fin(st.landfallDay, day) : day); }
+  /** the wind's odds on one building at category `cat` → {fall, p0 (bare walls), sev0, u} | null when the field misses it or it has nothing to lose (WR 0: a lawn, a pond) */
+  function windOdds(state, st, b, cat) {
+    const row = rowOf(b.type); if (!row || row.kind !== 'footprint') return null;
+    const wr = wrOf(row, b); if (!(wr > 0)) return null;
+    const fall = BSU.windFallRect(st.wind, b.tx, b.ty, b.w, b.h); if (!(fall > 0)) return null;
+    const p0 = Math.min(1, fin(PS.windChance[cat], 0) * Math.min(1, (6 - wr) / PS.wrDiv) * fall * (oakWithin(state, b, PS.oakRadius) ? PS.oakMult : 1));
+    const sev0 = fin(PS.windHit[cat], 0) * (1 - PS.windHitSpread + 2 * PS.windHitSpread * BSU.hash01(st.wind.seed, b.id, 1));
+    return { fall: fall, p0: p0, sev0: sev0, u: BSU.hash01(st.wind.seed, b.id, 0) };
+  }
+  /** does the surge front get to this building before the tide turns? The front crosses the map one tile per frontTicksPerTile from the entry
+   *  (hydro's 4-connected front: Manhattan distance), from the wall phase to the back half; a campus far from the landfall point stays dry. */
+  function surgeArrives(st, b) {
+    const en = st && st.entry; if (!Array.isArray(en) || !en.length) return true;
+    const PT2 = PS.phaseTicks || {}, reach = (fin(PT2.back, 500) - fin(PT2.wall, 150)) / Math.max(1, fin(PS.frontTicksPerTile, 5)) - 2;
+    let best = Infinity;
+    for (const i of en) { const ex = i % W, ey = (i / W) | 0, dx = Math.max(b.tx - ex, ex - (b.tx + b.w - 1), 0), dy = Math.max(b.ty - ey, ey - (b.ty + b.h - 1), 0); if (dx + dy < best) best = dx + dy; }
+    return best <= reach;
+  }
+  /** the at-risk table of the storm on the map, cached (the geometry and the oak test are the cost; the boards are read live by stormRisk) */
+  function riskTable(state, st) {
+    const c = cache(state), cat = clampCat(st.phase >= BSU.STORM.LANDFALL ? st.cat : st.forecastCat), tick = fin(state.tick, 0);
+    const key = st.name + '|' + st.landfallDay + '|' + cat + '|' + state.buildings.length;
+    if (c.risk && c.risk.key === key && tick - c.risk.tick < 50 && tick >= c.risk.tick) return c.risk;
+    const H1 = fin(PS.surge[cat], 5), H2 = fin(PS.surge[Math.min(5, cat + 1)], H1), th = PH.thresholds, rows = [];
+    const g1 = {}, g2 = {};
+    for (const r of (gapsInner(state, H1, protectionInner(state, H1)).reachedBuildings || [])) g1[r.id] = r.depth;
+    if (H2 !== H1) for (const r of (gapsInner(state, H2, protectionInner(state, H2)).reachedBuildings || [])) g2[r.id] = r.depth;
+    for (const b of M.list(state)) {
+      const row = rowOf(b.type); if (!row || row.kind !== 'footprint' || !isComplete(b)) continue;
+      const w = windOdds(state, st, b, cat), thr = b.pilings ? th.floodPilings : th.flood;
+      const d1 = fin(g1[b.id], 0), d2 = fin(g2[b.id], 0);
+      const surge = !surgeArrives(st, b) ? null : (d1 >= thr ? { depth: d1, H: H1, sure: true } : (d2 >= thr ? { depth: d2, H: H2, sure: false } : null));
+      if (!w && !surge) continue;
+      rows.push({ id: b.id, name: b.name || row.name || b.type, type: b.type, tx: b.tx, ty: b.ty, w: b.w, h: b.h, wr: wrOf(row, b), cost: fin(row.cost, 0), wind: w, surge: surge });
+    }
+    rows.sort(function (a, b) { return (b.wind ? b.wind.p0 : 0) - (a.wind ? a.wind.p0 : 0) || a.id - b.id; });
+    c.risk = { key: key, tick: tick, cat: cat, rows: rows, total: M.list(state).filter(function (b) { const row = rowOf(b.type); return row && row.kind === 'footprint' && isComplete(b) && wrOf(row, b) > 0; }).length };
+    return c.risk;
+  }
+  /** hurricane pass. What the storm on the map can do to the campus, before landfall and during it:
+   *  → {name, cat (the category the odds are quoted at: the forecast until landfall), H (its surge), rows: [{id, name, type, tx, ty, w, h, wr, cost,
+   *       wind: null | {chance0 (bare walls), chance (as it stands), prepared, queued (crew position, 0 = no), inTime (the crew gets there before landfall)},
+   *       surge: null | {depth, H, sure (at the forecast category; false = only if it comes in one category stronger)}}…] (at-risk buildings only, likeliest first),
+   *     atRisk, wind (in the wind field), water, prepared, queued, late (queued, but the crews will not reach them), total (buildings the wind could damage anywhere),
+   *     prepCost ($ to board what is still bare), prepIds} | null with no storm. With an id: that building's row, or null when it is not at risk. */
+  M.stormRisk = function (state, id) {
+    try {
+      const st = fieldStorm(state); if (!st) return null;
+      const t = riskTable(state, st), day = dayOf(state), q = Array.isArray(st.boardQueue) ? st.boardQueue : [];
+      const perDay = M.has(state, 'wildlife_post') ? PS.boardPerDayPost : PS.boardPerDay, daysLeft = Math.max(0, fin(st.landfallDay, day) - day);
+      const live = function (r) {
+        const b = M.get(state, r.id); if (!b) return null;
+        const o = { id: r.id, name: b.name || r.name, type: r.type, tx: r.tx, ty: r.ty, w: r.w, h: r.h, wr: r.wr, cost: r.cost, wind: null, surge: r.surge };
+        if (r.wind) { const prepared = boardsCover(b, st, day), qi = q.indexOf(r.id) + 1; o.wind = { chance0: r.wind.p0, chance: prepared ? r.wind.p0 * PS.prepChanceMult : r.wind.p0, fall: r.wind.fall, prepared: prepared, queued: prepared ? 0 : qi, inTime: prepared || (qi > 0 && qi <= perDay * daysLeft) }; }
+        return o;
+      };
+      if (id !== undefined && id !== null) { const r = t.rows.find(function (x) { return x.id === id; }); return r ? live(r) : null; }
+      const rows = t.rows.map(live).filter(Boolean), out = { name: st.name, cat: t.cat, H: fin(PS.surge[t.cat], 5), rows: rows, atRisk: rows.length, wind: 0, water: 0, prepared: 0, queued: 0, late: 0, total: t.total, prepCost: 0, prepIds: [], unit: PS.boardCost, daysLeft: daysLeft, perDay: perDay };
+      for (const r of rows) {
+        if (r.surge) out.water++;
+        if (!r.wind) continue;
+        out.wind++;
+        if (r.wind.prepared) out.prepared++; else if (r.wind.queued) { out.queued++; if (!r.wind.inTime) out.late++; } else { out.prepIds.push(r.id); out.prepCost += PS.boardCost; }
+      }
+      return out;
+    } catch (e) { if (BSU.SELFTEST) throw e; BSU.error('buildings', 'stormRisk', e); return null; }
+  };
+  /** this storm's wind roll, made once at its first pulse: who is hit and how hard, and what the boards saved (the same draw per building boarded or
+   *  not, so "saved" is exact: a boarded building whose draw fell between its boarded and its bare chance) */
+  function windRoll(state, st) {
+    const c = cache(state), key = st.name + '|' + st.landfallDay;
+    if (c.windRoll && c.windRoll.key === key) return c.windRoll;
+    const cat = clampCat(st.cat), day = dayOf(state);
+    const roll = { key: key, hits: new Map(), atRisk: [], prepared: [], preparedHit: [], unpreparedHit: [], saved: [], avoided: 0, cost: 0 };
+    for (const b of M.list(state)) {
+      if (!isComplete(b)) continue;
+      const o = windOdds(state, st, b, cat); if (!o) continue;
+      const row = rowOf(b.type), boarded = fin(b.data.boardedUntil, -1) >= day, p = boarded ? o.p0 * PS.prepChanceMult : o.p0, sev = boarded ? o.sev0 * PS.boardedMult : o.sev0;
+      const hit = o.u < p, bare = o.u < o.p0, worth = fin(row.cost, 0) * PE.repairMult;
+      roll.atRisk.push(b.id);
+      if (boarded) { roll.prepared.push(b.id); if (hit) roll.preparedHit.push(b.id); else if (bare) roll.saved.push(b.id); roll.avoided += ((bare ? o.sev0 : 0) - (hit ? sev : 0)) * worth; }
+      else if (hit) roll.unpreparedHit.push(b.id);
+      if (hit) { roll.hits.set(b.id, sev); roll.cost += sev * worth; }
+    }
+    roll.avoided = Math.round(roll.avoided); roll.cost = Math.round(roll.cost);
+    c.windRoll = roll;
+    return roll;
+  }
+  /** wind pulse n (1–4) carrying `share` of the storm's total (GDD §6.2 Wind damage). hurricane pass: only the buildings inside the storm's wind
+   *  field that lost their roll are hit (it was every building on the map, each for a fixed share). A storm without a field (an old save) keeps the old rule. */
   M.applyWindPulse = function (state, n, share) {
     try {
       const cat = stormCat(state); if (!cat) return;
-      const day = dayOf(state), c = cache(state);
-      const base = PS.baseDmg[cat];
-      for (const b of M.list(state)) {
-        const row = rowOf(b.type); if (!row || !isComplete(b)) continue;
-        const wr = wrOf(row, b);
-        const boarded = fin(b.data.boardedUntil, -1) >= day;
-        const total = base * (6 - wr) / PS.wrDiv * (boarded ? PS.boardedMult : 1) * (oakWithin(state, b, PS.oakRadius) ? PS.oakMult : 1);
-        damage(state, b, total * fin(share, 0), 'wind');
+      const day = dayOf(state), c = cache(state), st = state.storms.current;
+      if (st.wind && !st.nearMiss) {
+        const roll = windRoll(state, st);
+        for (const [id, sev] of roll.hits) { const b = M.get(state, id); if (b && isComplete(b)) damage(state, b, sev * fin(share, 0), 'wind'); }
+      } else {
+        const base = PS.baseDmg[cat];
+        for (const b of M.list(state)) {
+          const row = rowOf(b.type); if (!row || !isComplete(b)) continue;
+          const wr = wrOf(row, b);
+          const boarded = fin(b.data.boardedUntil, -1) >= day;
+          const total = base * (6 - wr) / PS.wrDiv * (boarded ? PS.boardedMult : 1) * (oakWithin(state, b, PS.oakRadius) ? PS.oakMult : 1);
+          damage(state, b, total * fin(share, 0), 'wind');
+        }
       }
       if (n === 1 && c.pendingRolls) applyRolls(state);
       if (n === 2) playTowerRoll(state);
     } catch (e) { if (BSU.SELFTEST) throw e; BSU.error('buildings', 'applyWindPulse', e); }
+  };
+  /** hurricane pass: the surge's hit, once, when the tide turns (weather calls it at the back-half phase). A building the surge was forecast to reach
+   *  at this storm's height and that is standing in ≥ 0.5 ft (3 ft on pilings) loses surgeHit by depth. Before the pass the surge damaged nothing: the
+   *  flooded flag is set in hydro's daily step and the surge comes and goes inside the frozen landfall day. */
+  M.applySurge = function (state) {
+    try {
+      const st = state.storms && state.storms.current, c = cache(state); if (!st || st.nearMiss) return [];
+      const m = protectionInner(state, fin(st.surge, PS.surge[clampCat(st.cat)])), th = PH.thresholds, hit = PS.surgeHit || [0, 0, 0], out = [];
+      for (const b of M.list(state)) {
+        const row = rowOf(b.type); if (!row || row.kind !== 'footprint' || !isComplete(b) || c.surgeHits.indexOf(b.id) >= 0) continue;
+        let reached = false; for (const i of footprintOf(b)) if (m[i]) { reached = true; break; }
+        if (!reached || !surgeArrives(st, b)) continue;
+        const d = fin(call('hydro', 'footprintDepth', [state, b.id], 0), 0); if (d < (b.pilings ? th.floodPilings : th.flood)) continue;
+        const amt = d >= th.surgeDmg2 ? hit[2] : (d >= th.surgeDmg ? hit[1] : hit[0]);
+        c.surgeHits.push(b.id); out.push(b.id); c.surgeCost += Math.min(amt, fin(b.hp, 1)) * fin(row.cost, 0) * PE.repairMult;
+        damage(state, b, amt, 'surge');
+      }
+      return out;
+    } catch (e) { if (BSU.SELFTEST) throw e; BSU.error('buildings', 'applySurge', e); return []; }
   };
   /** the rolls weather decided at tick 150: substation outages, fence breaks, azaleas, oaks */
   function applyRolls(state) {
@@ -3338,7 +3460,7 @@
       b.closedUntil = Math.max(b.closedUntil, day + PS.outageDays); b.blackout = true; c.coverageDirty = true;
     }
     for (const i of (rolls.fenceBreaks || [])) if (Number.isInteger(i) && i >= 0 && i < N && state.tiles.surface[i] === SURF.FENCE) { setSurface(state, i, SURF.NONE); rewalk(state, i); }
-    if (cat >= PS.azaleaMinCat) for (const v of (state.veg || [])) if (v && v.type === 'azalea') { v.stage = 0; v.plantedDay = day; }
+    if (cat >= PS.azaleaMinCat) for (const v of (state.veg || [])) if (v && v.type === 'azalea' && (!st.wind || BSU.windFall(st.wind, v.tx, v.ty) > 0)) { v.stage = 0; v.plantedDay = day; }   // hurricane pass: inside the wind field only
     if (cat >= PS.oakLossMinCat) {
       const R = BSU.rng.sim;
       for (let k = state.veg.length - 1; k >= 0; k--) {
@@ -3445,6 +3567,7 @@
   M.damageReport = function (state, storm) {
     try {
       const c = cache(state), tl = state.tiles;
+      while (c.pendingPulses.length) { const p = c.pendingPulses.shift(); M.applyWindPulse(state, p.n, p.share); }   // hurricane pass: a skipped landfall runs every hook in one tick; the pulses still queued are part of this bill
       let bill = 0, tarps = 0;
       for (const b of M.list(state)) if (b.built >= 1 && (b.hp < 1 || b.ruin)) { bill += repairCostOf(b); tarps++; }
       const towerTopple = PS.towerToppleCost * c.toppled.length;
@@ -3454,7 +3577,18 @@
       bill += leveeTiles * PS.repairPerTile;
       const log = call('hydro', 'stormLog', [state], null) || { held: [], overtopped: [], breached: [] };
       const flooded = call('hydro', 'floodedBuildings', [state], null) || M.list(state).filter(function (b) { return b.flooded; }).map(function (b) { return b.id; });
+      for (const id of c.surgeHits) if (flooded.indexOf(id) < 0) flooded.push(id);   // hurricane pass: what the surge stood in counts as flooded, drained by morning or not
+      // hurricane pass: what was damaged and by what, and what the boards did (the wind roll is this storm's: applyWindPulse made it)
+      const roll = (storm && c.windRoll && c.windRoll.key === storm.name + '|' + storm.landfallDay) ? c.windRoll : null;
+      const costOf = function (id) { const b = M.get(state, id); return b ? repairCostOf(b) : 0; }, nameOf = function (id) { const b = M.get(state, id), row = b && rowOf(b.type); return b ? (b.name || (row && row.name) || b.type) : '#' + id; };
+      const damaged = [];
+      if (roll) for (const id of roll.hits.keys()) damaged.push({ id: id, name: nameOf(id), by: c.surgeHits.indexOf(id) >= 0 ? 'wind and surge' : 'wind', cost: costOf(id), prepared: roll.prepared.indexOf(id) >= 0 });
+      for (const id of c.surgeHits) if (!roll || !roll.hits.has(id)) damaged.push({ id: id, name: nameOf(id), by: 'surge', cost: costOf(id), prepared: false });
+      for (const id of c.toppled) damaged.push({ id: id, name: nameOf(id), by: 'toppled', cost: PS.towerToppleCost, prepared: false });
+      damaged.sort(function (a, b) { return b.cost - a.cost; });
+      const wind = roll ? { atRisk: roll.atRisk.length, prepared: roll.prepared.length, preparedHit: roll.preparedHit.length, unprepared: roll.atRisk.length - roll.prepared.length, unpreparedHit: roll.unpreparedHit.length, saved: roll.saved.length, avoided: roll.avoided, hit: roll.hits.size, cost: roll.cost } : null;
       return {
+        wind: wind, surge: { hit: c.surgeHits.length, cost: Math.round(c.surgeCost) }, damaged: damaged,
         bill: Math.round(bill), tarps: tarps, towerTopple: towerTopple, leveeTiles: leveeTiles,
         held: (log.held || []).slice(), overtopped: (log.overtopped || []).slice(), breached: (log.breached || []).slice(),
         flooded: flooded.slice(), choices: (state.setPiece && state.setPiece.choices) ? Object.assign({}, state.setPiece.choices) : {},
@@ -3565,7 +3699,7 @@
         if (p.phase === BSU.STORM_PHASE.WALL) { c.pendingRolls = true; c.rollsApplied = false; }
         if (c.boilWindow && c.root) checkBoilWater(c.root);
       });
-      listen(EV.STORM_LANDFALL, function (p, c) { c.boilWindow = true; c.boilWaterFlag = false; c.toppled = []; c.rollsApplied = false; c.pendingRolls = false; });
+      listen(EV.STORM_LANDFALL, function (p, c) { c.boilWindow = true; c.boilWaterFlag = false; c.toppled = []; c.rollsApplied = false; c.pendingRolls = false; c.windRoll = null; c.surgeHits = []; c.surgeCost = 0; c.risk = null; });
       listen(EV.BUILDING_FLOODED, function (p, c) { c.coverageDirty = true; c.aurasDirty = true; c.statsCache = null; if (c.boilWindow && c.root) checkBoilWater(c.root); });
       listen(EV.BUILDING_DRIED, function (p, c) { c.coverageDirty = true; c.aurasDirty = true; c.statsCache = null; });
       listen(EV.LEVEE_OVERTOP, function (p, c) { c.ringDirty = true; c.ringEmitPending = true; c.ringCache.clear(); c.gapCache.clear(); });

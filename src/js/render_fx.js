@@ -1276,6 +1276,10 @@
   R.cone = function (state) {
     try {
       const wx = mod('weather'); const c = wx && typeof wx.cone === 'function' ? wx.cone(state) : null;
+      // hurricane pass: a storm with a wind field draws THAT (the band the wind can damage: its edge, and the full-strength core inside it), not the
+      // old forecast fan, which named an area the damage never followed
+      const wf = wx && typeof wx.windField === 'function' ? wx.windField(state) : null;
+      if (wf && Array.isArray(wf.path) && wf.path.length >= 2) return { points: bandPoly(wf.path, wf.edge), core: bandPoly(wf.path, wf.core), field: true };
       if (!c || !Array.isArray(c.track) || c.track.length < 2) return null;
       const half = Math.max(2, fin(c.width, 24) / 2), tr = c.track, left = [], right = [];
       for (let k = 0; k < tr.length; k++) {
@@ -1288,14 +1292,32 @@
       return { points: left.concat(right.reverse()) };
     } catch (e) { return null; }
   };
+  /** the outline of a band of half-width `half` tiles along a path of tiles, in world px */
+  function bandPoly(path, half) {
+    const left = [], right = [], n = path.length;
+    for (let k = 0; k < n; k++) {
+      const p = path[k], q = path[Math.min(n - 1, k + 1)], o = path[Math.max(0, k - 1)];
+      let dx = fin(q.tx, 0) - fin(o.tx, 0), dy = fin(q.ty, 0) - fin(o.ty, 0); const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
+      const ex = k === 0 ? -dx * half : (k === n - 1 ? dx * half : 0), ey = k === 0 ? -dy * half : (k === n - 1 ? dy * half : 0);   // square caps: the band reaches `half` past each end
+      const cx = p.tx + 0.5 + ex, cy = p.ty + 0.5 + ey, nx = -dy * half, ny = dx * half;
+      left.push({ x: tileWorldX(cx + nx, cy + ny), y: tileWorldY(cx + nx, cy + ny) });
+      right.push({ x: tileWorldX(cx - nx, cy - ny), y: tileWorldY(cx - nx, cy - ny) });
+    }
+    return left.concat(right.reverse());
+  }
   function passStorm(state, g, view, alpha, dtMs) {
     const cam = camOf(state), z = cam.zoom || 1, vw = view.vw, vh = view.vh;
     // the cone
     const cone = stormDarkness(state) === 0 ? R.cone(state) : null;
     if (cone && cone.points.length >= 4) {
-      g.globalAlpha = 0.22 + 0.05 * Math.sin(frameNo * 0.08); g.fillStyle = '#8E2A5E'; g.beginPath();
+      g.globalAlpha = (cone.field ? 0.3 : 0.22) + 0.05 * Math.sin(frameNo * 0.08); g.fillStyle = '#8E2A5E'; g.beginPath();   // hurricane pass: the wind field reads as an area (0.30; the fan was 0.22)
       for (let k = 0; k < cone.points.length; k++) { const p = worldToScreenPx(cone.points[k].x, cone.points[k].y, cam, view); if (k === 0) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y); }
-      g.closePath(); g.fill(); g.lineJoin = 'round'; g.strokeStyle = '#C94A8A'; g.lineWidth = 5; g.globalAlpha = 0.1; g.stroke(); g.lineWidth = 1; g.globalAlpha = 0.5; g.stroke(); g.lineJoin = 'miter';   // H5: a soft glow under the crisp rim
+      g.closePath(); g.fill(); g.lineJoin = 'round'; g.strokeStyle = '#C94A8A'; g.lineWidth = 5; g.globalAlpha = 0.1; g.stroke(); g.lineWidth = cone.field ? 2 : 1; g.globalAlpha = cone.field ? 0.85 : 0.5; g.stroke(); g.lineJoin = 'miter';   // H5: a soft glow under the crisp rim
+      if (cone.core && cone.core.length >= 4) {   // hurricane pass: the full-strength core, a shade darker
+        g.globalAlpha = 0.2; g.beginPath();
+        for (let k = 0; k < cone.core.length; k++) { const p = worldToScreenPx(cone.core[k].x, cone.core[k].y, cam, view); if (k === 0) g.moveTo(p.x, p.y); else g.lineTo(p.x, p.y); }
+        g.closePath(); g.fill();
+      }
     }
     // the surge front: foam crest on the advancing edge (never a `front` array; D47)
     const hy = mod('hydro'), surge = state.hydro && state.hydro.surge;

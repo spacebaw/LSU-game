@@ -318,7 +318,9 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 - buildings.boardInfo(state)
 - buildings.boardUp(state, ids)
 - buildings.applySubsidence(state, id, ft)
-- buildings.damageReport(state, storm)
+- buildings.damageReport(state, storm) → {bill, tarps, towerTopple, leveeTiles, held, overtopped, breached, flooded, choices, name, cat} + hurricane pass: wind: null | {atRisk, prepared, preparedHit, unprepared, unpreparedHit, saved, avoided ($ the boards saved against the same storm bare), hit, cost}, surge: {hit, cost}, damaged: [{id, name, by: 'wind' | 'surge' | 'wind and surge' | 'toppled', cost, prepared}…]; drains the queued wind pulses first (a skipped landfall bills the wind too); `flooded` includes what the surge stood in
+- buildings.stormRisk(state, id?) → { name, cat (the category the odds are quoted at: forecast until landfall), H, rows: [{id, name, type, tx, ty, w, h, wr, cost, wind: null | {chance0, chance, fall, prepared, queued, inTime}, surge: null | {depth, H, sure}}…], atRisk, wind, water, prepared, queued, late, total, prepCost, prepIds, unit, daysLeft, perDay } | null   // hurricane pass: who the storm on the map (named → landfall) can damage and why; at-risk buildings only, likeliest first; with an id that building's row or null. The Storm panel's At risk list, the map markers, the building card and goal 12 read it
+- buildings.applySurge(state) → [ids]   // hurricane pass: the surge's one hit, when the tide turns (weather's back-half hook): reached at the storm's height, the front arrived, standing in ≥ 0.5 ft (3 on pilings)
 - buildings.tick(state, flags)
 - buildings.init(state)
 - buildings.reset(state, fresh)
@@ -574,6 +576,7 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 - land.selfTest()
 
 - BSU.lerp(a, b, t)
+- BSU.windDist(wind, tx, ty) · BSU.windFall(wind, tx, ty) → 0 outside the field, 1 in the core, down to params.storm.windEdgeShare at the edge · BSU.windFallRect(wind, tx, ty, w, h) (a footprint's strongest tile) · BSU.hash01(seed, id, salt) → a repeatable 0–1 draw (the storm's wind roll per building)   // hurricane pass
 
 - BSU.manhattan(ax, ay, bx, by)
 
@@ -1179,6 +1182,7 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 - weather.wind(state)
 - weather.storm(state)
 - weather.cone(state)
+- weather.windField(state) → { path: [{tx, ty}…], core, edge, seed, cat, name } | null   // hurricane pass: the band the wind can damage (the storm struct's `wind`, built when it is named: landfall point → cove mouth → trackPast tiles on; half-widths from the FORECAST category)
 - weather.forecastSurge(state, catOverride)
 - weather.riverStage(state)
 - weather.tomorrowCell(state)
@@ -1248,7 +1252,7 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 
 - BSU.worldToScreen(tx, ty, elev, cam, vw, vh)
 
-## BSU.params groups (20): time[30], terrain[60], hydro[48], storm[116], wildlife[4], subsidence[17], heat[21], weather[18], econ[64], sports[81], agents[32] (campus life pass: + life, fleeAgainTicks), build[41], issues[8], render[61] (campus life pass: + night), ui[20], art[1], audio[6], palette[34], progress[16], land[8]   // campus life pass: wildlife.gator + visitMax, visitGapMax, visitGapMin, visitGapAttract, matingGapMult, campusLoungeTicks; newState().ui.settings + night: 'standard'; state.wildlife + nextVisitDay, visits (lazy)
+## BSU.params groups (20): time[30], terrain[60], hydro[48], storm[125] (hurricane pass: + windCore, windEdge, windEdgeShare, trackPast, windChance, windHit, windHitSpread, prepChanceMult, surgeHit), wildlife[4], subsidence[17], heat[21], weather[18], econ[64], sports[81], agents[32] (campus life pass: + life, fleeAgainTicks), build[41], issues[8], render[61] (campus life pass: + night), ui[20], art[1], audio[6], palette[34], progress[16], land[8]   // campus life pass: wildlife.gator + visitMax, visitGapMax, visitGapMin, visitGapAttract, matingGapMult, campusLoungeTicks; newState().ui.settings + night: 'standard'; state.wildlife + nextVisitDay, visits (lazy)
 
 ## BSU.newState(seed) tree
 - v:number
@@ -1263,7 +1267,7 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 - calendar:{day:number, dayTick:number, running:boolean, frozen:boolean, year:number, month:number, dom:number, season:string, semester:string}
 - sky:{phase:number, phaseTick:number, cycleTick:number, scripted:boolean, t:number}
 - weather:{rainDays:array[0], event:null, cellQueue:array[0], heat:number, heatWaveDays:number, wind:number, windAngle:number, fog:number, rainRate:number, riverStage:number, spillwayUsedYear:number, clearNightDay:number, dtDay:number}
-- storms:{current:null, scheduled:array[0], log:array[0], nameIndex:number, celestine:object, playThroughIt:boolean, lastLandfallDay:number}
+- storms:{current:null, scheduled:array[0], log:array[0], nameIndex:number, celestine:object, playThroughIt:boolean, lastLandfallDay:number, lastReport:null}   // hurricane pass: lastReport = the last storm's damage report; a Storm struct carries `wind` {path, core, edge, seed} (null for a near miss)
 - tiles:{elev:Float32Array[4096], depth:Float32Array[4096], sat:Float32Array[4096], stand:Uint8Array[4096], mosq:Float32Array[4096], subs:Float32Array[4096], crest:Uint8Array[4096], integrity:Uint8Array[4096], sandbag:Uint8Array[4096], sandbagDay:Uint16Array[4096], wear:Uint8Array[4096], flags:Uint16Array[4096], surface:Uint8Array[4096], owner:Int16Array[4096], type:Uint8Array[4096], walk:Uint8Array[4096]}
 - plot:{bank0:number, rect:object, founders:object, highway:array[0], oaks:array[0], cove:array[0], mouth:array[0], landing:number, landingShoulder:number, mounds:array[0], cheniers:array[0], bayou:array[0], lake:array[0], template:boolean}
 - veg:array[0]

@@ -254,15 +254,53 @@
     refreshStorm(s, host);
     return r;
   }
+  // hurricane pass: the words of the at-risk block and of the storm report
+  function chanceText(v) { return Math.round(fin(v, 0) * 100) + '%'; }
+  function riskSummary(r) {
+    if (!r.wind) return 'No building stands inside the wind field' + (r.water ? '. ' + r.water + (r.water === 1 ? ' building is' : ' buildings are') + ' below the surge.' : '.');
+    return r.prepared + ' of ' + r.wind + ' at-risk buildings prepared' + (r.queued ? ' · ' + r.queued + (r.queued === 1 ? ' crew' : ' crews') + ' queued' + (r.late ? ' (' + r.late + ' will not be reached before landfall)' : '') : '') + '.';
+  }
+  function riskWords(r) {
+    return 'Wind: only the buildings inside the wind field drawn on the map can be damaged, ' + r.wind + ' of your ' + r.total + '. Water: a ' + r.H + ' ft surge reaches ' + r.rows.filter(function (x) { return x.surge && x.surge.sure; }).length + ' of them; a levee, sandbags or pilings stop water, boards do not. Everywhere on campus, whatever the track: rain floods low ground that has no drain, and every student needs a shelter bed or a bus out.' + (r.cat + 1 >= fin(PS.oakLossMinCat, 4) ? ' At Category ' + fin(PS.oakLossMinCat, 4) + ' and up a few live oaks can come down anywhere.' : '');
+  }
+  function riskWhy(r) {
+    const parts = [];
+    if (r.wind) parts.push(r.wind.prepared ? 'Prepared: damage chance ' + chanceText(r.wind.chance0) + ' → ' + chanceText(r.wind.chance) : 'Wind: damage chance ' + chanceText(r.wind.chance0) + (r.wind.queued ? ' → ' + chanceText(r.wind.chance0 * fin(PS.prepChanceMult, 0.45)) + ' once boarded' : ''));
+    if (r.surge) parts.push(r.surge.sure ? 'Surge: ' + r.surge.depth.toFixed(1) + ' ft of water' : 'Surge: only if it comes in a category stronger (' + r.surge.H + ' ft)');
+    return parts.join(' · ');
+  }
+  /** the storm report's lines about wind, water and what preparing did (the damage card; `nm` names a building id) */
+  function reportLines(report) {
+    const out = [], w = report.wind, sg = report.surge, list = report.damaged || [];
+    if (w) {
+      out.push('Wind: ' + w.hit + ' of the ' + w.atRisk + ' buildings in the wind field ' + (w.hit === 1 ? 'was' : 'were') + ' damaged' + (w.hit ? ' (' + money(w.cost) + ')' : '') + '. Nothing outside it was touched.');
+      out.push(w.prepared ? 'Prepared buildings: ' + w.prepared + ', damaged ' + w.preparedHit + '. Unprepared: ' + w.unprepared + ', damaged ' + w.unpreparedHit + '. Preparation avoided about ' + money(w.avoided) + ' of repairs.' : (w.atRisk ? 'Nothing was boarded up. Unprepared: ' + w.unprepared + ', damaged ' + w.unpreparedHit + '. Boards would have cut each building\'s chance by ' + Math.round((1 - fin(PS.prepChanceMult, 0.45)) * 100) + '%.' : 'No building stood in the wind field.'));
+    }
+    if (sg && sg.hit) out.push('Surge: ' + sg.hit + (sg.hit === 1 ? ' building' : ' buildings') + ' stood in the water (' + money(sg.cost) + ').');
+    if (list.length) out.push('Damaged: ' + list.slice(0, 8).map(function (d) { return d.name + ' (' + d.by + (d.prepared ? ', boarded' : '') + ', ' + money(d.cost) + ')'; }).join(' · ') + (list.length > 8 ? ' · and ' + (list.length - 8) + ' more' : ''));
+    return out;
+  }
   function buildStorm(host) {
     host._windSel = new Set(); host._sbSel = new Set();
     const title = el('div', 'panel-title', 'Storm'); title.id = 'storm-title'; host.appendChild(title);
     host._status = el('div', 'panel-status'); host._status.id = 'storm-status'; host.appendChild(host._status);   // status line (the panel's firstChild is the chrome head with the ✕ — never write into it)
     host._done = el('div', 'sp-done hidden'); host._done.id = 'storm-done'; host.appendChild(host._done);
 
+    // hurricane pass: who is at risk from the storm on the map, and why (buildings.stormRisk). The wind only damages what is inside its field.
+    const rk = el('div', 'sp-group hidden'); rk.id = 'sp-risk'; host._risk = rk;
+    host._riskHead = el('div', 'sp-head', 'At risk'); rk.appendChild(host._riskHead);
+    host._riskSum = el('div', 'sp-effect'); host._riskSum.id = 'storm-risksum'; rk.appendChild(host._riskSum);
+    host._riskWide = el('div', 'sp-note'); host._riskWide.id = 'storm-riskwide'; rk.appendChild(host._riskWide);
+    const racts = el('div', 'sp-acts');
+    host._prepRisk = btn('btn-prepatrisk', 'Prepare all at risk', 'small', function () { const s = stateFor(host), r = call('buildings', 'stormRisk', s); if (r && r.prepIds.length) prep(host, 'boardUp', r.prepIds.slice(), 'Prepare all at risk'); });
+    racts.appendChild(host._prepRisk); rk.appendChild(racts);
+    host._riskWhy = el('div', 'sp-reason'); rk.appendChild(host._riskWhy);
+    const riskList = el('div', 'pick-list'); riskList.id = 'storm-risk'; rk.appendChild(riskList); host._riskList = riskList;
+    host.appendChild(rk);
+
     // Prepare everything (recommended)
     const all = el('div', 'sp-all'); all.id = 'sp-all';
-    all.appendChild(el('div', 'sp-note', 'One click does the recommended set: boards the Water Tower, substations and every building with wind rating 2 or lower, sandbags the weak levee runs, doubles the pumps and evacuates if the shelters cannot hold everyone.'));
+    all.appendChild(el('div', 'sp-note', 'One click does the recommended set: boards every building inside the storm\'s wind field, sandbags the weak levee runs, doubles the pumps and evacuates if the shelters cannot hold everyone.'));
     host._allBtn = btn('btn-prepall', 'Prepare everything (recommended)', 'primary', function () { prep(host, 'prepareAll', undefined, 'Prepare everything'); });
     all.appendChild(host._allBtn);
     host._allSteps = el('div', 'sp-steps'); all.appendChild(host._allSteps);
@@ -275,7 +313,7 @@
     host._reached = el('div', 'row'); host._reached.id = 'storm-reached'; host.appendChild(host._reached);
 
     // 1. BOARD UP
-    const g1 = spGroup(host, 'sp-board', 'Board up', 'Plywood over the windows cuts wind damage 40%. $5,000 a building. WR is the wind rating (1 weakest, 5 strongest): board the low ones first. Water Towers and substations go first.');
+    const g1 = spGroup(host, 'sp-board', 'Board up', 'Plywood over the windows: a boarded building is ' + Math.round((1 - fin(PS.prepChanceMult, 0.45)) * 100) + '% less likely to be damaged by the wind, and loses ' + Math.round((1 - fin(PS.boardedMult, 0.6)) * 100) + '% less when it is. ' + usd(fin(PS.boardCost, 5000)) + ' a building. Only buildings inside a storm\'s wind field can be hit: the list above. WR is the wind rating (1 weakest, 5 strongest).');
     host._boardSum = el('div', 'sp-effect'); host._boardSum.id = 'storm-boardsum'; g1.appendChild(host._boardSum);
     const bacts = el('div', 'sp-acts');
     host._selWr2 = btn('btn-selwr2', 'Select all WR ≤ 2', 'small', function () {
@@ -320,6 +358,9 @@
     host._playthrough = btn('btn-playthrough', 'Play Through It', 'small toggle', function () { const s = stateFor(host); const on = !(s.storms && s.storms.playThroughIt); call('weather', 'setPlayThrough', s, on); refreshStorm(s, host); });
     ptRow.appendChild(host._playthrough); g3.appendChild(ptRow);
 
+    const lr = el('div', 'sp-acts');
+    host._lastRep = btn('btn-stormreport', 'See the last storm report', 'small', function () { const s = stateFor(host), rep0 = s && s.storms && s.storms.lastReport; if (rep0) UI.card(s, 'damage', { report: rep0 }); });
+    lr.appendChild(host._lastRep); host.appendChild(lr);
     host.appendChild(el('div', 'card-kicker', 'Storm log'));
     host._log = el('div'); host.appendChild(host._log);
   }
@@ -337,6 +378,16 @@
       if (prot && prot.length) {
         ctx.fillStyle = 'rgba(224,68,62,0.4)';
         for (let i = 0; i < prot.length; i++) { if (prot[i]) { const tx = i % W, ty = (i / W) | 0; ctx.fillRect(tx * sx, ty * sy, Math.max(1, sx + 0.5), Math.max(1, sy + 0.5)); } }
+      }
+      const wf = call('weather', 'windField', s);   // hurricane pass: the wind field (edge, then core), the area the wind can damage
+      if (wf && Array.isArray(wf.path) && wf.path.length > 1 && typeof ctx.stroke === 'function') {
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        for (const band of [[wf.edge, 'rgba(201,74,138,0.38)'], [wf.core, 'rgba(201,74,138,0.5)']]) {
+          ctx.strokeStyle = band[1]; ctx.lineWidth = Math.max(2, band[0] * 2 * sx); ctx.beginPath();
+          wf.path.forEach(function (p, k) { const x = (fin(p.tx, 0) + 0.5) * sx, y = (fin(p.ty, 0) + 0.5) * sy; if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+          ctx.stroke();
+        }
+        ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
       }
       const cone = call('weather', 'cone', s);
       if (cone && Array.isArray(cone.track) && cone.track.length) {
@@ -391,6 +442,33 @@
     setText(host._status, stormStatus(s, storm, H, fc));
     if (host._doneMsg && (host._doneMsg.day !== todayOf(s) || host._doneMsg.storm !== stormKey(s))) host._doneMsg = null;   // a confirmation lives for the day it was made, then the status below speaks for itself
     if (host._doneMsg) { setText(host._done, host._doneMsg.text); cls(host._done, 'bad', !host._doneMsg.ok); show(host._done, true); } else show(host._done, false);
+
+    // hurricane pass: the at-risk list (rebuilt only when its content changes, so a half-finished click is never eaten)
+    const risk = real ? call('buildings', 'stormRisk', s) : null;
+    show(host._risk, !!risk); show(host._lastRep, !!(s.storms && s.storms.lastReport));
+    if (risk) {
+      setText(host._riskHead, 'At risk from ' + (risk.name || 'the storm') + ' (forecast Cat ' + risk.cat + ')');
+      setText(host._riskSum, riskSummary(risk));
+      setText(host._riskWide, riskWords(risk));
+      const qr = risk.prepIds.length ? q('boardUp', risk.prepIds) : null;
+      setText(host._prepRisk, risk.prepIds.length ? 'Prepare all at risk (' + risk.prepIds.length + ') · ' + usd(risk.prepCost) : (risk.wind ? 'All at risk prepared or queued' : 'Nothing in the wind field'));
+      host._prepRisk.disabled = !qr || !qr.ok; cls(host._prepRisk, 'done', !risk.prepIds.length && risk.wind > 0);
+      setText(host._riskWhy, qr && !qr.ok ? 'Prepare all at risk: ' + qr.reason : '');
+      const rkey = risk.rows.map(function (r) { return r.id + ':' + (r.wind ? Math.round(r.wind.chance * 100) + (r.wind.prepared ? 'p' : r.wind.queued ? 'q' + r.wind.queued + (r.wind.inTime ? '' : 'L') : 'b') : '-') + ':' + (r.surge ? r.surge.depth + (r.surge.sure ? 's' : 'm') : '-'); }).join('|');
+      if (host._riskKey !== rkey) {
+        host._riskKey = rkey; clear(host._riskList);
+        if (!risk.rows.length) host._riskList.appendChild(el('div', 'row dim', 'No building stands in the wind field or below the surge. Nothing to prepare.'));
+        risk.rows.forEach(function (r) {
+          const w = r.wind, done = !!(w && w.prepared), row = el('div', 'row sp-risk' + (done ? ' sp-boarded' : '')); row._key = r.id; row.dataset.id = String(r.id);
+          row.appendChild(lead(r.name, done ? 'check' : (w ? 'cyclone' : 'wave'), 'k'));
+          row.appendChild(el('span', 'sp-dim', riskWhy(r)));
+          const sm = btn(null, 'Show me', 'small text', function () { try { call('render', 'panToTile', r.tx + (r.w - 1) / 2, r.ty + (r.h - 1) / 2); } catch (e) { /* optional */ } }); sm.dataset.act = 'show'; row.appendChild(sm);
+          if (w && !w.prepared && !w.queued) { const pb = btn(null, 'Prepare · ' + usd(risk.unit), 'small', function () { prep(host, 'boardUp', [r.id], 'Prepare ' + r.name); }); pb.dataset.act = 'prep'; row.appendChild(pb); }
+          else row.appendChild(el('span', 'v', w ? (w.prepared ? 'Prepared' : 'Crew queued (#' + w.queued + ')' + (w.inTime ? '' : ' · too late')) : 'Water only'));
+          host._riskList.appendChild(row);
+        });
+      }
+    }
 
     // Prepare everything
     const all = q('prepareAll');
@@ -1621,9 +1699,10 @@
   UI.registerCard('newsflash', function (s, p) {
     p = p || {};
     const year1Hint = yearOf(s) === 1 ? ' Pause to plan.' : '';
+    const risk0 = call('buildings', 'stormRisk', s);   // hurricane pass: the newsflash names how much of the campus is at risk
     return {
       id: 'newsflash', kicker: 'Breaking', title: 'HURRICANE ' + String(p.name || '').toUpperCase(),
-      body: 'Cat ' + fin(p.forecastCat, p.cat) + ' ± 1 · landfall ' + (p.landfallDay >= 0 ? BSU.formatDate(p.landfallDay) : 'soon') + '.' + year1Hint,
+      body: ['Cat ' + fin(p.forecastCat, p.cat) + ' ± 1 · landfall ' + (p.landfallDay >= 0 ? BSU.formatDate(p.landfallDay) : 'soon') + '.' + year1Hint].concat(risk0 ? [risk0.wind + ' of your ' + risk0.total + ' buildings stand inside its wind field (the purple band on the map) and can be damaged by the wind' + (risk0.water ? '; ' + risk0.water + ' are below the surge' : '') + '. The Storm panel lists them.'] : []),
       actions: [{ label: 'Prepare', primary: true, fn: function () { UI.openPanel('storm'); } }, { label: 'Later', dismiss: true }]
     };
   });
@@ -1662,7 +1741,7 @@
   });
   UI.registerCard('damage', function (s, p) {
     const report = (p && p.report) || { bill: 0, tarps: 0, held: [], overtopped: [], breached: [], flooded: [], choices: {}, name: '', cat: 0 };
-    const lines = [];
+    const lines = reportLines(report);
     lines.push((report.held || []).length + ' levee tiles held, ' + (report.overtopped || []).length + ' overtopped, ' + (report.breached || []).length + ' breached.');
     const floodedNames = (report.flooded || []).map(function (id) { return nameOf(s, id); }).filter(Boolean);
     lines.push(floodedNames.length ? ('Flooded: ' + floodedNames.join(', ')) : 'Nothing flooded.');
@@ -1721,7 +1800,12 @@
   // there is a deliberate no-op comment).
   // ===========================================================================
   function on(name, fn) { try { BSU.events.on(name, function (p) { try { fn(p || {}); } catch (e) { BSU.error('ui_panels', 'on:' + name, e); } }, 'ui_panels'); } catch (e) { BSU.error('ui_panels', 'subscribe:' + name, e); } }
-  on('storm:report', function (p) { const s = BSU.state; if (s) UI.card(s, 'damage', { report: p.report }); });
+  // hurricane pass: the report no longer opens by itself over the storm; a snackbar's "See the report" is the way in (and the Storm panel's button after it)
+  on('storm:report', function (p) {
+    const s = BSU.state, r = p.report || {}; if (!s) return;
+    const n = Array.isArray(r.damaged) ? r.damaged.length : fin(r.tarps, 0);
+    UI.notify(s, { kind: 'danger', stamp: 'stormReport', ttl: 20000, confirm: true, text: (r.name ? 'Hurricane ' + r.name : 'The storm') + ' has passed: ' + (n ? n + (n === 1 ? ' building' : ' buildings') + ' damaged, ' + money(r.bill) + ' to repair.' : 'nothing was damaged.'), action: { label: 'See the report', card: 'damage', payload: { report: r } } });
+  });
   on('storm:named', function (p) { const s = BSU.state; if (s) UI.card(s, 'newsflash', p); });
   on('staff:offer', function (p) { const s = BSU.state; if (s) UI.card(s, 'raiseoffer', p); });
   on('staff:poached', function (p) { const s = BSU.state; if (s) UI.card(s, 'poached', p); });

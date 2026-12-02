@@ -2246,3 +2246,92 @@ The brand gold `#F5B700` and a light grey cannot hold white text (1.9:1 and 2.5:
 - `contrast_audit.mjs` now samples a gradient band at each element's x and has states for the Season, Storm and Land headers, the red bell and the three thermometer levels.
 - **Gates, final build.** `build.mjs --check` OK · smoke 96 and 64 ALL OK · modules 20 self-tests, 0 failed · contract 239 passed · 48 unit files exit 0 · `play.mjs` ALL OK · `steps`, `unstick`, `colleges`, `expansion`, `skip`, `quickwins` scenes `--strict` exit 0 · `contrast_audit.mjs` 3,168 checks over 45 states, 0 failing (it found the dish cost chips at 3.4:1 on the new editor state: now `--on-surface-variant`) · `u6_matrix.mjs` 72 screenshots. In one full run `steps_scene` and `skip_scene` failed and passed when rerun alone (timed steps under load).
 - `fps.mjs` and the campaign run were not run: no per-frame or simulation code changed (UI, data, sprite bakes at first placement).
+
+## hurricane pass
+
+Step B of the second student's notes (CONTENT_BACKLOG section 3, S10): "When a hurricane hits the area, it says will get affected is not limited to that area, ends up affecting ALL buildings. Also Prepare for hurricane doesn't seem to do anything. Make sure it works, and if you do prepare for hurricane, it minimizes damage possibility by at least 50%."
+
+### What was true before (measured on `tools/qa/out/index-before.html`)
+
+One campus (seed 42 at 96: 26 finished buildings from the founders' plot 35 tiles west, WR 1–4, ground from 0.9 to 7.8 ft), 20 storms (Cat 1–5 × four tracks: landfall at x 40, 62 and 80 on the south edge and at y 75 on the east edge), each run twice: nothing prepared, and every preparation the Storm panel has (Prepare everything, Board Up all, Sandbag all, Pre-drain, Evacuate).
+
+1. **What the game told the player.** The newsflash: "Cat 3 ± 1 · landfall Sep 8". On the map: a purple fan along the track (half-width 12 tiles narrowing to 3 by landfall, widest at the cove mouth, where every track ends). In the Storm panel: the status line (category ± 1, days, surge height), a mini-map with the track as a yellow line and the tiles the surge reaches in red, "Ring closed / gaps", "Reached buildings: Dorm (3.2 ft) · …" and, under Board up, a tick-list of **every** building on campus by wind rating. The alert strip: name, category, days, the ring line. Goal 12: "Six days: pilings or a Generator, ring closed, shelter everyone, Board Up". Nothing listed the buildings the wind would hit, and nothing said the fan was not the area at risk.
+2. **What landfall did.**
+   - *Wind*: campus-wide and certain. `applyWindPulse` took `baseDmg[cat] × (6 − WR)/5` off every finished building wherever it stood: **520 of 520 building-storms damaged**, the same bill for all four tracks (Cat 1 $201k, Cat 2 $452k, Cat 3 $804k, Cat 4 $1.37M, Cat 5 $2.07M), 26 blue tarps every time. The student was right.
+   - *Surge*: the panel forecast up to 26 "reached buildings" (15 ft deep at Cat 5), and the water did come (9.7 ft stood in a Greek House at the peak of a Cat 4), but it **damaged nothing: 0 of 520 flooded**. A building is flagged flooded in hydro's daily step; the surge rises and drains inside the frozen landfall day. Only water still standing the next morning (a ring with no pump, rain in a hollow) ever cost anything. So the one list the forecast did give was not what got hit either.
+   - *Substation outage* (Cat 3+, 40% each) and *Water Tower topple* (Cat 4+, 30%): rolled for every substation and tower on the map. *Fences* 30% and *azaleas* at Cat 3+, *oaks* 2% at Cat 4+: campus-wide. *Students*: shelter or the unsheltered penalty, campus-wide. *Cash*: nothing at landfall; the bill is the repairs.
+3. **What "prepare" was.** Board Up ($5,000 a building, crews 6 a day from the next day; `data.boardedUntil`; read by `applyWindPulse` as ×0.6 damage, by the outage roll as 40% → 20% and the topple roll as 30% → 10%), Sandbags (+1.5 ft on levee runs), Pre-drain (pumps ×2), Evacuate (no unsheltered penalty), and "Prepare everything", which boarded the utilities and WR ≤ 2 buildings only. With every preparation taken: **damaged buildings 520 → 520 (no change)**, repairs $19.58M → $12.40M (−37%) for $3.0M of preparation, one Cat 3 outage avoided. The game never said what the boards had done: the report was "26 blue tarps" both times, and a building's card did not mention its boards. The student was right that it seemed to do nothing: it changed how much every building lost, never whether one was hit, and by 40%, not 50.
+
+### What changed
+
+- **The wind field** (`storm.wind = {path, core, edge, seed}`, built by weather when the storm is named; `weather.windField`, `BSU.windFall / windFallRect / windDist`). A band along the track, from the landfall point through the cove mouth and 36 tiles on, with a full-strength core and a falloff to its edge; half-widths by forecast category, so the field shown at naming is the field at landfall whatever the storm comes in at. It is what the map draws now (the fan is gone) and what the Storm panel's mini-map draws under the track.
+- **Wind damage follows it** (`buildings.applyWindPulse`, `windRoll`). One roll per building inside the field: chance = `windChance[cat] × min(1, (6 − WR)/5) × falloff × oak`; a hit takes `windHit[cat] × (0.75–1.25)`. Nothing outside the field is touched. The draw is `BSU.hash01(wind.seed, id)`: no `rng.sim` is consumed, and the same storm hits the same buildings boarded or bare. Outages, topples, fence breaks and azaleas are rolled inside the field only (the oak line is as it was: 2% anywhere at Cat 4+, and the panel says so). A storm with no `wind` (an old save) keeps the old rule.
+- **The surge does what the forecast says** (`buildings.applySurge`, called by weather when the tide turns). A building reached at the storm's height, that the front got to (Manhattan distance from the entry ≤ 68 tiles: on the 96 map a landfall far to the south-west never reaches the campus), standing in ≥ 0.5 ft (3 ft on pilings) loses 3 / 8 / 15% by depth, once. Levees, sandbags and pilings stop it as the ring test says.
+- **Who is at risk** (`buildings.stormRisk(state, id?)`). Rows for the buildings inside the field (bare chance, chance as it stands, prepared / queued / in time) and below the surge (depth at the forecast category, or "only if it comes in a category stronger"). The Storm panel's **At risk** block: "9 of 14 at-risk buildings prepared · 3 crews queued", what is limited to the field and what is campus-wide in words (rain on low ground, shelter, oaks at Cat 4+), a row per building with why, **Show me** and **Prepare · $5,000**, and **Prepare all at risk (N) · $X**. A marker over each of those buildings on the map (red "!" bare, amber dots queued, green check prepared, blue wave water only; a prepared building also draws boarded, as before). The newsflash: "9 of your 26 buildings stand inside its wind field". Goal 12's boards step: "Prepare the 9 buildings in the wind field · 4 of 9", lit on Prepare all at risk; done when every one is boarded or queued in time (it was any one board anywhere).
+- **Preparing works** (`params.storm.prepChanceMult` 0.45). A boarded building's chance is ×0.45 and its hit ×0.6. The card: "In Delphine's wind field: damage chance 59%" with a Prepare button, then "Crew queued (#1): damage chance 59% → 26% once boarded", then "Prepared: damage chance 59% → 26%"; outside: "Outside Delphine's wind field: the wind will not damage it". Still $5,000 a building and the crews' 6 a day (the existing action and price, kept); a queue the crews cannot finish before landfall is flagged "too late" on its rows and in the total. Preparing closes nothing. "Prepare everything (recommended)" boards the at-risk buildings (it was utilities and WR ≤ 2, wherever they stood).
+- **The aftermath** (`buildings.damageReport` + `wind`, `surge`, `damaged`; `state.storms.lastReport`). The damage card (a Cat 5 with half the at-risk buildings boarded, from the unit test): "Wind: 8 of the 22 buildings in the wind field were damaged ($…). Nothing outside it was touched." · "Prepared buildings: 11, damaged 2. Unprepared: 11, damaged 6. Preparation avoided about $1.04M of repairs." (exact: the same draws against bare walls; the same storm run unprepared billed $1.04M more) · "Surge: 20 buildings stood in the water ($…)." · the damaged buildings with their channel and cost. It no longer opens by itself: `storm:report` posts a snackbar "Hurricane Delphine has passed: 21 buildings damaged, $2.13M to repair. **See the report**" (20 s), and the Storm panel keeps "See the last storm report". The storm is closed when the set piece ends (it waited for the card to be closed; headless always did this). A skipped landfall now bills its wind too (`damageReport` drains the queued pulses; the skip ran the report before them).
+- No automatic camera movement: Show me is the player's click; the landfall cue stays off (asserted).
+
+### Params (`params.storm`)
+
+`windCore [0, 1.5, 2.5, 3.5, 4.5, 6]`, `windEdge [0, 4, 6, 8, 10, 13]` (tiles, by forecast category), `windEdgeShare 0.35`, `trackPast 36`, `windChance [0, 0.45, 0.6, 0.75, 0.9, 1]`, `windHit [0, 0.10, 0.16, 0.24, 0.34, 0.48]`, `windHitSpread 0.25`, `prepChanceMult 0.45`, `surgeHit [0.03, 0.08, 0.15]`. Unchanged and still read: `boardedMult 0.6` (the hit), `boardCost 5000`, `boardPerDay 6 / 12`, `substationOutageP 0.4 / 0.2`, `towerToppleP 0.3 / 0.1`, `oakMult`, `wrDiv`. `baseDmg` is read only for a storm without a field. Setting `surgeHit` to zeros restores the old surge.
+
+### Measured after (the same campus and the same 20 storms)
+
+- At risk from wind: 243 of 520 building-storms (6 to 22 of 26 per storm, by track and category). Damaged by wind, bare: 101, every one inside the field; outside it: 0. The surge's hit: 159.
+- Bare: repairs $15.77M (it was $19.58M with all 520 damaged). At-risk buildings boarded ($1.215M of boards): wind-damaged 101 → 55, repairs $8.57M; the reports' "avoided" lines sum to $7.20M.
+- The halving, over 240 seeded storms on that campus bare and boarded (`hurricane.test.mjs`): 2,950 building-storms at risk; bare 1,163 damaged (39.4%; the stated odds sum to 39.5%); boarded 527 (17.9%): **0.453 as often**; repairs $123.4M → $34.9M (0.283). The worst single building's ratio of stated chances is 0.45.
+
+### The same storm in the browser (`tools/qa/hurricane_scene.mjs`, a Cat 3 from due south, 13 of the 26 buildings in its field)
+
+| | before, bare | before, all 26 boarded ($130k) | now, bare | now, the 13 at risk prepared ($65k) |
+|---|---|---|---|---|
+| buildings damaged | 26 of 26 | 26 of 26 | 13 (wind 4, surge 11) | 12 (wind 1, surge 11) |
+| repairs | $804k | $482k | $580k | $346k |
+| what the report said | "26 blue tarps. Nothing flooded." (it opened by itself) | the same | "Wind: 4 of the 13 buildings in the wind field were damaged ($239k). Nothing outside it was touched. Nothing was boarded up. Unprepared: 13, damaged 4. Boards would have cut each building's chance by 55%. Surge: 11 buildings stood in the water ($341k)." | "Prepared buildings: 13, damaged 1. Unprepared: 0, damaged 0. Preparation avoided about $234k of repairs." |
+
+The alert strip read "ring holds at 8 ft" on this campus, which has no levee and 17 buildings below an 8-ft surge (no levee means no gap); it now reads "13 in its wind field, 0 prepared · 18 below the surge".
+
+### Tests and QA
+
+- New `test/unit/hurricane.test.mjs` (117 checks): the params and the field's geometry; the at-risk set by track and category (exactly the buildings inside the field; surge rows at the forecast height and one category up; the far landfall the front does not reach); seven full storms (Cat 1–5, four tracks, two forecast one category low) with no wind damage, outage, topple or surge hit outside the list; the halving over 240 seeded storms and the stated chance against the measured one; the price, the queue, "too late", nothing closed; the panel's block through its real buttons (row Prepare, Prepare all at risk, Show me, the totals); the mini-map; the newsflash; the card's three lines and its button; the report's arithmetic against the same storm unprepared; the snackbar, no card by itself, the way back from the Storm panel; a skipped landfall; goal 12's steps; no camera movement.
+- Pinned behaviour updated: `ui_panels.test.mjs` (the panel's three groups are still Board up / Water / People; the At risk block is hidden with no storm; Prepare everything queues the at-risk buildings and only those) and `weather.test.mjs` (the same for `prepAction('prepareAll')`).
+- New `tools/qa/hurricane_scene.mjs [--strict] [--index …] [--tag before|after]`: 14 shots per build, viewed (fixes made from them: the field's fill was too faint to read as an area (0.22 → 0.30, a 2-px rim); a row's Prepare button wrapped under its name; "1 … were damaged"; the alert strip's ring line above).
+- `contrast_audit.mjs`: three new states, `storm-atrisk` (bare, queued and prepared rows), `storm-card` and `storm-report`.
+
+### Balance (`tools/qa/campaign.mjs --size 96 --seed 5 --years 6 --policy goals,storm`, before = `--index tools/qa/out/index-before.html`)
+
+The two builds draw different storms after Year 1 (the runs diverge), so compare per storm, not per year.
+
+| | before | now |
+|---|---|---|
+| `goals`: Flagship within 6 years | no | no |
+| `goals`: Year-6 students · cash · milestones | 8,003 · $58.8M · 14 | 6,234 · $49.2M · 13 |
+| `goals`: storms and bills | C2 $91k · C4 $501k · C2 $813k · C1 $575k · C2 $1,298k (total $3.3M) | C2 $0 · C2 $77k · C3 $824k · C5 $3,473k · C5 $6,110k (total $10.5M) |
+| `storm`: Flagship | Year 6 | Year 5 |
+| `storm`: Year-6 students · cash · milestones | 9,633 · $7.4M · 11 | 14,144 · $12.4M · 14 |
+| `storm`: storms and bills | C2 $152k · C1 $106k · C3 $1,035k · C2 $1,090k · C5 $6,533k (total $8.9M) | C2 $62k · C1 $68k · C3 $2,659k · C1 $122k · C2 $1,608k · C3 $4,069k · C1 $52k · C1 $356k (total $9.0M) |
+
+- Do the policies prepare? `goals` boards the whole campus (`buildings.boardUp('all')`) only while goal 12 is its current goal, which is Célestine in Year 1; after that it never prepares. `storm` closes a levee ring, boards everything, sandbags and adds generators before every storm. Neither uses the new at-risk list, so both overpay for boards outside the field.
+- Storms are not trivial. A weak storm that misses most of the campus is cheap now (C1–C2: $0 to $356k, it was $91k to $1.3M whatever the track), and a strong one on low ground costs more than before, because the surge now damages what it stands in (C3: $0.8M to $4.1M against $1.0M; C5: $3.5M at 49 buildings and $6.1M at 68, against $6.5M at 93). The `goals` run drew two Cat 5s where the before run drew none and still ended Year 6 solvent with 6,234 students.
+- One thing to know: **Célestine can leave a small Year-1 campus untouched** (the `goals` run: $0; the `storm` run: $62k). She is a Cat 2 whose field covers the western half of the founders' plot at 13–36% a building, and the plot is above her 5-ft surge. Goal 14 ("Repair all storm damage") then completes with nothing to repair. Before the pass every building lost 4–7% and the bill was $91k. Not rigged on purpose: the report then reads "Wind: 0 of the N buildings in the wind field were damaged".
+
+### Frame time (`tools/qa/fps.mjs --size 96 --dpr 2 --compare tools/qa/out/index-before.html index.html --runs 3 --paused`)
+
+Frame 8.99 → 8.88 ms mean, 9.47 → 9.37 ms p95, 59.6 → 59.3 fps; draw calls 944 → 942. The entities pass read 1.27 → 1.53 ms; with no storm on the map the pass's only new work is one null check per frame and one field write per building, so that difference is not attributed (the profile has no storm in it: the markers and the band are drawn only while one is inbound, a few arcs per at-risk building and `stormRisk` once every 20 frames).
+
+### Gates (the final build, one run on an idle machine)
+
+`node build.mjs --check` OK · `test/smoke.mjs` ALL OK at 96 and at 64 · `test/modules.mjs` 0 failed · `test/contract.test.mjs` 239 passed, 0 failed · 49 unit files, 0 failing (48 before; `hurricane.test.mjs` is the new one, 117 checks) · `tools/qa/play.mjs` ALL OK (96 + 64, 13 scenarios) · `steps_scene`, `unstick_scene`, `water_scene`, `skip_scene --strict` ALL OK · `contrast_audit.mjs` 3,418 checks over 48 states, 0 failing · `u6_matrix.mjs` 72 screenshots, rc 0 · `hurricane_scene.mjs --strict` ALL OK (bare 13 damaged, $580,219 · prepared 12 damaged, $346,157 + $65,000 of boards).
+
+The first full run failed one gate: `contrast_audit` found the building card's new Surge row at 3.54:1 (the `water` blue on the card's grey). The row lost that class; the second run above is the build after that one-class change.
+
+Sizes: `src/style.css` 109.8 KB of 116 KB; `src/js/data.js` unchanged (184.7 KB of 190 KB, cap not raised).
+
+### Left as it was, or not done
+
+- The price is the existing flat $5,000 a building and the crews' 6 a day; it does not scale with the building's size.
+- The surge's hit at the peak is new behaviour and moves the balance (table above). `surgeHit: [0, 0, 0]` restores the old rule.
+- The surge list can over-warn: a row is listed when the forecast height reaches the building, and the hit needs 0.5 ft standing at the peak (3 ft on pilings).
+- The campaign policies do not use the at-risk list; they still board everything or nothing.
+- The frame-time profile has no storm on the map, so the markers' cost while one is inbound is not measured.

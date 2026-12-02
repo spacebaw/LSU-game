@@ -251,7 +251,8 @@ ok(st && st.ok, 'ui.selfTest ok (includes ui_panels pushed tests) ' + (st && st.
   ok(/No storm in the Gulf — precautions available/.test(status.textContent), 'status strip with no storm: ' + status.textContent);
   for (const id of ['sp-board', 'sp-water', 'sp-people', 'sp-all', 'sp-sandbags', 'sp-predrain', 'sp-spillway', 'sp-evacuate', 'sp-repairall'])
     ok(!!byId(host, id), 'panel has the ' + id + ' block');
-  let heads = []; walk(host, (e) => { if (/\bsp-head\b/.test(e.className || '')) heads.push(e.textContent); });
+  let heads = []; walk(host, (e) => { if (/\bsp-head\b/.test(e.className || '') && !(e.parentNode && e.parentNode.id === 'sp-risk')) heads.push(e.textContent); });
+  ok(!!byId(host, 'sp-risk') && byId(host, 'sp-risk').classList.contains('hidden'), 'hurricane pass: the At risk block exists and is hidden with no storm in the Gulf');
   ok(heads.join('|') === 'Board up|Water|People', 'three groups with headings: ' + heads.join(' / '));
   // every group carries a one-line explanation
   let notes = 0; walk(host, (e) => { if (/\bsp-note\b/.test(e.className || '') && e.textContent.length > 20) notes++; });
@@ -319,7 +320,7 @@ ok(st && st.ok, 'ui.selfTest ok (includes ui_panels pushed tests) ' + (st && st.
   ok(/^Prepare everything/.test(done.textContent), 'confirmation: ' + done.textContent.slice(0, 80));
   ok(storm.preDrain === true && host._predrain.btn.disabled && /^Pre-draining/.test(host._predrain.btn.textContent), 'pre-drain now reads Pre-draining');
   { const ic = findAll(host._predrain.lines, (e) => e.dataset && e.dataset.icon); const sb = findAll(host._sbList || host._root || host, (e) => e.dataset && e.dataset.icon === 'check'); ok(ic.length === 0 || ic.every((e) => e.dataset.icon === 'check' || e.dataset.icon === 'close'), 'U5: the pump rows lead with a check or a cross icon, not a ✓ / ✗ character (' + ic.map((e) => e.dataset.icon).join(' ') + ')'); ok(!/[✓✗⚠⏳●]/.test(textOf(host)), 'U5: no ✓ ✗ ⚠ ⏳ ● character is left in the Storm panel text'); }
-  ok(B.boardInfo(sp).rows.some((r) => r.queued > 0), 'the boards went into the crew queue');
+  { const rk = B.stormRisk(sp), queued = B.boardInfo(sp).rows.filter((r) => r.queued > 0).length; ok(!!rk && queued === rk.queued && rk.prepIds.length === 0, 'hurricane pass: Prepare everything sent the crews to the ' + rk.wind + ' buildings inside the wind field, and only those (' + queued + ' queued; it was the utilities and every WR ≤ 2 building wherever they stood)'); }
   // each remaining action: callable through its button, with the reason when it cannot
   ok(!host._evacuate.btn.disabled && /Evacuate · \$[\d,]+/.test(host._evacuate.btn.textContent) && /students/.test(host._evacuate.effect.textContent), 'evacuate shows price and effect: ' + host._evacuate.effect.textContent.slice(0, 80));
   ok(host._evacuate.lines.children.length >= 2, 'evacuate lists the shelter buildings and the shelter-in-place total (' + host._evacuate.lines.children.length + ' rows)');

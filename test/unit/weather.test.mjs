@@ -493,7 +493,7 @@ function shapeOk(r) {
   ok(plan.ok && plan.steps.length >= 2 && plan.cost === plan.steps.reduce((a, x) => a + x.cost, 0), 'Prepare everything: total ' + plan.cost + ' equals the sum of its ' + plan.steps.length + ' steps (' + plan.steps.map((x) => x.action).join(', ') + ')');
   const cashBefore = s.economy.cash, res = Wt.prepAction(s, 'prepareAll');
   ok(res.ok && res.cost === plan.cost && s.economy.cash === cashBefore - plan.cost && res.done.every((d) => d.ok && shapeOk(d)), 'Prepare everything charges exactly its quote and runs every step (' + res.cost + ')');
-  const q2 = B.boardInfo(s); ok(q2.live && q2.rows.some((r) => r.queued > 0), 'inbound storm: the boards go to the crew queue (6 a day)');
+  { const q2 = B.boardInfo(s), rk = B.stormRisk(s), queued = q2.rows.filter((r) => r.queued > 0).length; ok(q2.live && !!rk && queued === rk.queued && rk.prepIds.length === 0, 'inbound storm: the boards of the ' + rk.wind + ' buildings inside the wind field go to the crew queue (6 a day), and only those (hurricane pass; ' + queued + ' queued)'); }
   ok(storm.preDrain === true || !plan.steps.some((x) => x.action === 'preDrain'), 'pre-drain is on after Prepare everything when it was in the plan');
   const pd = Wt.prepAction(s, 'preDrain'); ok(shapeOk(pd) && !pd.ok && (storm.preDrain ? pd.alreadyDone === true : pd.reason.length > 0), 'pre-drain a second time: ' + pd.reason);
   const ev = Wt.prepAction(s, 'evacuate');

@@ -297,6 +297,13 @@
       mosqBloomDay: 3,                       // §6.2 recovery
       grantDay: 20, grantCap: 800000, grantShare: 0.4, grantEcoMult: 1.25, grantEcoMin: 50,   // State Disaster Grant (§5.2)
       boardCost: 5000, boardPerDay: 6, boardPerDayPost: 12, boardWindMult: 0.6,   // §6.2 prep
+      // hurricane pass: wind damage follows the storm's wind field (a band along its track; the half-widths are tiles, by FORECAST category) and is a
+      // roll per building: chance = windChance[cat] × (6−WR)/wrDiv (≤ 1) × the field's falloff (1 in the core → windEdgeShare at the edge, 0 outside)
+      // × oakMult; a hit takes windHit[cat] × (1 ± windHitSpread) of the building. Boards (Board Up) multiply the chance by prepChanceMult (a cut of
+      // more than half) and the hit by boardedMult. surgeHit: one hit at the surge's peak by the depth standing in a reached building (≥ 0.5 / 2 / 4 ft)
+      windCore: [0, 1.5, 2.5, 3.5, 4.5, 6], windEdge: [0, 4, 6, 8, 10, 13], windEdgeShare: 0.35, trackPast: 36,
+      windChance: [0, 0.45, 0.6, 0.75, 0.9, 1], windHit: [0, 0.10, 0.16, 0.24, 0.34, 0.48], windHitSpread: 0.25,
+      prepChanceMult: 0.45, surgeHit: [0.03, 0.08, 0.15],
       sandbagCost: 10000, sandbagPer: 10, sandbagFt: 1.5, sandbagTenths: 15, sandbagDays: 5, sandbagToastCost: 50000,   // §6.2 prep
       toast1Integrity: 85, toast1Margin: 3,  // Toast 1 qualification (§6.2)
       repairPerTile: 5000,                   // §0.3 row 25
@@ -1130,6 +1137,38 @@
   };
   BSU.clamp = function (v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); };
   BSU.lerp = function (a, b, t) { return a + (b - a) * t; };
+  // hurricane pass: the wind field of a storm (storm.wind = {path: [{tx, ty}…], core, edge, seed}; weather builds it when the storm is named).
+  /** distance in tiles from (tx, ty) to the field's track */
+  BSU.windDist = function (wind, tx, ty) {
+    const p = wind && wind.path; if (!Array.isArray(p) || !p.length) return Infinity;
+    let best = Infinity;
+    for (let k = 0; k < p.length - 1 || k === 0; k++) {
+      const a = p[k], b = p[Math.min(p.length - 1, k + 1)], dx = b.tx - a.tx, dy = b.ty - a.ty, L = dx * dx + dy * dy;
+      const t = L > 0 ? Math.max(0, Math.min(1, ((tx - a.tx) * dx + (ty - a.ty) * dy) / L)) : 0;
+      const d = Math.hypot(tx - (a.tx + dx * t), ty - (a.ty + dy * t)); if (d < best) best = d;
+    }
+    return best;
+  };
+  /** the field's strength at a tile: 1 inside the core, falling to params.storm.windEdgeShare at the edge, 0 outside it (no wind damage there) */
+  BSU.windFall = function (wind, tx, ty) {
+    if (!wind) return 0;
+    const d = BSU.windDist(wind, tx, ty), core = +wind.core || 0, edge = +wind.edge || 0;
+    if (!(d <= edge)) return 0;
+    if (d <= core || edge <= core) return 1;
+    return 1 - (1 - BSU.params.storm.windEdgeShare) * (d - core) / (edge - core);
+  };
+  /** the field's strength at a footprint (its strongest tile) */
+  BSU.windFallRect = function (wind, tx, ty, w, h) {
+    let best = 0;
+    for (let y = ty; y < ty + Math.max(1, h | 0); y++) for (let x = tx; x < tx + Math.max(1, w | 0); x++) { const f = BSU.windFall(wind, x, y); if (f > best) best = f; }
+    return best;
+  };
+  /** a repeatable 0–1 draw for (seed, id, salt): the storm's wind roll per building, so the same storm hits the same buildings prepared or not */
+  BSU.hash01 = function (seed, id, salt) {
+    let h = ((seed >>> 0) ^ Math.imul((id | 0) + 1, 0x9E3779B1) ^ Math.imul((salt | 0) + 1, 0x85EBCA6B)) >>> 0;
+    h ^= h >>> 16; h = Math.imul(h, 0x7FEB352D); h ^= h >>> 15; h = Math.imul(h, 0x846CA68B); h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  };
   BSU.smoothstep = function (t) { t = t < 0 ? 0 : (t > 1 ? 1 : t); return t * t * (3 - 2 * t); };
 
   /** '$4.12M' / '$340k' / '$2,000' / '−$1.4M' — ≥1M: 2 decimals below 10M, 1 decimal from 10M, trailing zeros trimmed; ≥10k: 'k' no decimal; else commas */
@@ -1321,7 +1360,7 @@
         rainDays: [], event: null, cellQueue: [], heat: P.heat.monthBase[0], heatWaveDays: 0, wind: 0, windAngle: 0, fog: 0, rainRate: 0,
         riverStage: 0, spillwayUsedYear: 0, clearNightDay: -1, dtDay: 0
       },
-      storms: { current: null, scheduled: [], log: [], nameIndex: 0, celestine: { state: 'pending', coneDay: -1 }, playThroughIt: false, lastLandfallDay: -1 },
+      storms: { current: null, scheduled: [], log: [], nameIndex: 0, celestine: { state: 'pending', coneDay: -1 }, playThroughIt: false, lastLandfallDay: -1, lastReport: null },   // hurricane pass: lastReport = the last storm's damage report (the Storm panel reopens it)
       tiles: {
         elev: new Float32Array(N),
         depth: new Float32Array(N),

@@ -96,7 +96,7 @@ Josh's decisions: do all of it, in the step order below; the game-day song is an
 - [x] **done** S7a Panels more colourful: Build, Sports (Season) and Budget a gold to purple gradient; Storm light grey to navy; Land green to brown. (done, quick wins pass: Build, Season, Budget gold-purple; Storm grey-navy; Land green-brown header bands, white text passes 4.5:1)
 
 ### Step B: hurricane correctness
-- [ ] S10 The forecast names an area but every building ends up affected; "Prepare for hurricane" seems to do nothing. Preparing must cut the chance of damage by at least 50 %.
+- [x] **done** S10 The forecast names an area but every building ends up affected; "Prepare for hurricane" seems to do nothing. Preparing must cut the chance of damage by at least 50 %. (done, hurricane pass: wind damage only inside the storm's wind field, drawn on the map and listed building by building in the Storm panel; a boarded building is damaged 45% as often (measured 0.453 over 240 storms) and for 40% less; the report says what preparing saved)
 
 ### Step C: movement and scale
 - [ ] S6 Every building a point of interest that students walk to, stand at or enter.

@@ -622,7 +622,11 @@
     let gatesOk = true;
     for (const g of (gaps.gaps || [])) for (const i of (g.tiles || [])) if (state.tiles.flags[i] & FLAG.CANAL) { gatesOk = false; break; }
     const sh = call('buildings', 'shelter', state) || { ok: false };
-    return { subs: subsOk, ring: ring, gates: gatesOk, shelter: !!(sh.ok || (st && st.evacuated)), board: !!(st && ((st.boardQueue && st.boardQueue.length > 0) || fin(st.boardedCount, 0) > 0)), H: H, gaps: gaps };
+    // hurricane pass: "prepared" is every building inside the storm's wind field boarded, or queued where the crews reach it before landfall (it was
+    // any one board anywhere). A storm without a field (an old save) keeps the old test.
+    const risk = st ? call('buildings', 'stormRisk', state) : null, ready = risk ? risk.prepared + risk.queued - risk.late : 0;
+    const board = risk ? ready >= risk.wind : !!(st && ((st.boardQueue && st.boardQueue.length > 0) || fin(st.boardedCount, 0) > 0));
+    return { subs: subsOk, ring: ring, gates: gatesOk, shelter: !!(sh.ok || (st && st.evacuated)), board: board, risk: risk, ready: ready, H: H, gaps: gaps };
   }
   function stormChecklist(state) {
     const k = stormChecks(state);
@@ -1125,7 +1129,7 @@
         step('ring', 'Close the levee ring at ' + Math.round(k.H) + ' ft', k.ring, function (opts) { const m = buildMore(s, 'levee', opts); return { needs: m.needs, note: m.note || (gap ? 'Still ' + gap.len + ' tile' + (gap.len === 1 ? '' : 's') + ' short at ' + gap.name : (k.gaps && k.gaps.weak && k.gaps.weak.length ? 'A levee run is weak: repair it' : '')), action: m.action }; }),
         step('gates', 'Run the levee over every canal that crosses it', k.gates, function (opts) { const m = buildMore(s, 'levee', opts); return { needs: m.needs, note: m.note || 'A levee tile on a canal becomes a floodgate', action: m.action }; }),
         step('shelter', 'Shelter every student, or Evacuate', k.shelter, function () { return { needs: [], action: Object.assign({ highlight: 'btn-evacuate' }, storm) }; }),
-        step('board', 'Board Up the campus', k.board, function () { return { needs: [], action: Object.assign({ highlight: 'btn-boardall' }, storm) }; })
+        step('board', k.risk ? (k.risk.wind ? 'Prepare the ' + k.risk.wind + (k.risk.wind === 1 ? ' building' : ' buildings') + ' in the wind field · ' + Math.min(k.ready, k.risk.wind) + ' of ' + k.risk.wind : 'Nothing stands in the wind field: no boards needed') : 'Board Up the campus', k.board, function () { return { needs: [], note: k.risk && k.risk.wind ? 'A boarded building is damaged less than half as often' : '', action: Object.assign({ highlight: k.risk ? 'btn-prepatrisk' : 'btn-boardall' }, storm) }; })
       ];
     },
     '13': function () { return [step('watch', 'Watch the landfall and answer the toasts', false, function () { return { needs: [], note: 'The prep you did decides the rest', action: null }; })]; },

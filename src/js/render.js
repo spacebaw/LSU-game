@@ -1748,6 +1748,31 @@
     if (e.c & 1) { const r = getRef('decal:power', 0, 0); if (r) { g.globalAlpha = 0.75 + 0.25 * Math.sin(frameNo / 8); blit(g, r, ix, top - 2 * zoomNow, zsOf(r)); g.globalAlpha = 1; } ix += 14 * zoomNow; }
     if (e.c & 2) { const r = getRef('decal:water', 0, 0); if (r) { g.globalAlpha = 0.75 + 0.25 * Math.sin(frameNo / 8 + 1); blit(g, r, ix, top - 2 * zoomNow, zsOf(r)); g.globalAlpha = 1; } ix += 14 * zoomNow; }
     if (e.c & 4) { const r = getRef('decal:noAccess', 0, 0); if (r) { g.globalAlpha = 0.75 + 0.25 * Math.sin(frameNo / 8 + 2); blit(g, r, ix, top - 2 * zoomNow, zsOf(r)); g.globalAlpha = 1; } }
+    if (e.d) stormMark(g, e.sx, top - (nIcons ? 18 : 6) * zoomNow, e.d);
+  }
+  // hurricane pass: the marker over a building the storm on the map can damage (buildings.stormRisk): 1 in the wind field with bare walls (red "!"),
+  // 2 prepared (green check; its windows are boarded too: SPR.BOARDED), 3 a crew is queued (amber dots), 4 below the surge only (blue wave).
+  const STORM_MARK = ['', '#B3261E', '#1F6B3F', '#8A5300', '#1F5E8C'];
+  let stormMarks = null, stormMarksAt = -1e9, stormMarksKey = '';
+  function stormMarksOf(state) {
+    const st = state.storms && state.storms.current, STO = BSU.STORM || {};
+    if (!st || st.nearMiss || !st.wind || !(st.phase >= STO.NAMED && st.phase < STO.LANDFALL)) { stormMarks = null; stormMarksKey = ''; return null; }
+    const key = st.name + '|' + st.landfallDay;
+    if (stormMarks && stormMarksKey === key && frameNo - stormMarksAt < 20 && frameNo >= stormMarksAt) return stormMarks;
+    stormMarksAt = frameNo; stormMarksKey = key; stormMarks = new Map();
+    try { const bl = mod('buildings'), r = bl && typeof bl.stormRisk === 'function' ? bl.stormRisk(state) : null; if (r) for (const x of r.rows) stormMarks.set(x.id, x.wind ? (x.wind.prepared ? 2 : (x.wind.queued ? 3 : 1)) : 4); } catch (err) { rerr('stormMarks', err); }
+    return stormMarks;
+  }
+  function stormMark(g, x, y, kind) {
+    const z = Math.max(0.75, Math.min(2, zoomNow)), r = 7 * z;
+    g.globalAlpha = 1; g.beginPath(); g.arc(x, y - r, r + 1.5 * z, 0, Math.PI * 2); g.fillStyle = '#FFFFFF'; g.fill();
+    g.beginPath(); g.arc(x, y - r, r, 0, Math.PI * 2); g.fillStyle = STORM_MARK[kind] || STORM_MARK[1]; g.fill();
+    g.strokeStyle = '#FFFFFF'; g.fillStyle = '#FFFFFF'; g.lineWidth = 1.8 * z; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath();
+    if (kind === 2) { g.moveTo(x - 3.2 * z, y - r); g.lineTo(x - 0.8 * z, y - r + 2.6 * z); g.lineTo(x + 3.4 * z, y - r - 2.6 * z); g.stroke(); }
+    else if (kind === 3) { for (let k = -1; k <= 1; k++) { g.moveTo(x + k * 3 * z, y - r); g.lineTo(x + k * 3 * z + 0.01, y - r); } g.stroke(); }
+    else if (kind === 4) { g.moveTo(x - 4 * z, y - r); g.quadraticCurveTo(x - 2 * z, y - r - 3 * z, x, y - r); g.quadraticCurveTo(x + 2 * z, y - r + 3 * z, x + 4 * z, y - r); g.stroke(); }
+    else { g.moveTo(x, y - r - 3.4 * z); g.lineTo(x, y - r + 0.6 * z); g.moveTo(x, y - r + 3.4 * z); g.lineTo(x + 0.01, y - r + 3.4 * z); g.stroke(); }
+    g.lineCap = 'butt'; g.lineJoin = 'miter'; g.lineWidth = 1;
   }
   function drawTree(e, g) {
     const ref = e.ref; if (!ref) return;
@@ -2645,6 +2670,7 @@
     wallsPushed = 0;
     const sp = S(), t = state.tiles, elev = t.elev;
     const bl = mod('buildings'), wl = mod('wildlife'), cat = (BSU.data && BSU.data.catalog) || {};
+    const marks = stormMarksOf(state);   // hurricane pass: at-risk markers while a storm is inbound
     // buildings
     const B = state.buildings;
     if (Array.isArray(B)) {
@@ -2667,7 +2693,7 @@
         e.ref = tr || getRef(e.id, v, fr);
         let icons = 0;
         if (fin(b.built, 1) >= 1 && !b.ruin && row) { if (row.needsPower && b.powered === false) icons |= 1; if (row.needsWater && b.watered === false) icons |= 2; if (b.noAccess === true) icons |= 4; }
-        e.c = icons;
+        e.c = icons; e.d = marks ? (marks.get(b.id) | 0) : 0;
         tileScreen(e);
         if (b.data && Number.isFinite(b.data.dumpsterTile) && b.data.dumpsterTile >= 0 && b.data.dumpsterTile < N) {
           const di = b.data.dumpsterTile | 0, dx = (di % W), dy = ((di / W) | 0);
