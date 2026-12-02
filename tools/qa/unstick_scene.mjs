@@ -332,6 +332,7 @@ async function receivership() {
       console.log('  a 3-tile Gravel Path' + (run.why ? ' (canPlace: "' + run.why + '")' : '') + ': label "' + lab + '" · cash ' + cashA + ' → ' + cashB + ' · snack ' + JSON.stringify(h.snacks)); await shot('11-path-during');
       if (!before) need(cashB < cashA, 'a Gravel Path is still laid during receivership (cash ' + cashA + ' → ' + cashB + ')');
     }
+    await sleep(300); await gotIt(g, 'after the path');   // movement and scale pass: the strip may lie a tile off the network (the campus's Practice Field is larger now), and the first tie raises the one-time "Tied in" card
     await g.key('Escape'); await g.eval(`(BSU.ui.dismissNotifs(), true)`);
     const lever = await g.eval(`(function () { var s = BSU.state, best = null; BSU.buildings.list(s).forEach(function (b) { var r = BSU.data.catalog[b.type]; if (r && r.demolishable && b.built >= 1 && (!best || r.upkeep > best.up)) best = { id: b.id, type: b.type, name: r.name, up: r.upkeep, tx: b.tx, ty: b.ty, w: b.w, h: b.h }; }); return best; })()`);
     if (need(!!lever, 'a building the bulldozer takes')) {

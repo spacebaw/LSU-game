@@ -105,7 +105,7 @@ const liveState = BSU.state;
   const at = (x, y) => y * W + x, row = (y, x0, x1) => { const t = []; for (let x = x0; x <= x1; x++) t.push(at(x, y)); return t; };
   const water = (x, y) => { const i = at(x, y); s.tiles.type[i] = T.BAYOU; s.tiles.flags[i] |= FLAG.BAYOU; s.tiles.elev[i] = -2; s.tiles.depth[i] = 2; };
   const marsh = (x, y) => { const i = at(x, y); s.tiles.type[i] = T.MARSH; s.tiles.elev[i] = 1; };
-  const ROAD = BSU.data.catalog.road.cost, PATH = BSU.data.catalog.path.cost, MULT = BSU.params.build.bridgeCostMult;
+  const ROAD = BSU.data.catalog.road.cost, PATH = BSU.data.catalog.path.cost, MULT = BSU.params.build.bridgeCostMult, PILE = BSU.params.build.pileRoadCost;
   // (a) a path run over one water tile: that tile is skipped with its reason, the rest priced; a run starting on an existing path passes it over silently
   water(24, 20);
   const q1 = B.runQuote(s, 'path', row(20, 20, 28), {});
@@ -115,37 +115,37 @@ const liveState = BSU.state;
   ok(pr1.placed === q1.placed && pr1.skipped.length === 1 && pr1.skipped[0].i === q1.skipped[0].i && pr1.skipped[0].reason === q1.skipped[0].reason, 'placeRun does exactly what the quote said (8 placed, the water tile skipped with the same reason)');
   const q2 = B.runQuote(s, 'path', row(20, 26, 30), {});
   ok(q2.refused === 0 && q2.same.length === 3 && q2.same[0] === at(26, 20) && q2.placed === 2 && q2.cost === 2 * PATH, 'a run that starts on existing path tiles: "Already a path" tiles are `same`, not refused (' + q2.same.length + ' same, ' + q2.placed + ' placed)');
-  // (b) a road over one water tile between a marsh bank and dry ground: the bank is part of the span → deck, bridge price on both
+  // (b) a road over one water tile between a marsh bank and dry ground. Movement and scale pass (S2): the marsh bank is a road ON PILINGS at
+  //     params.build.pileRoadCost, between the road's price and the deck's (it used to be a deck tile at bridge price)
   marsh(31, 24); water(32, 24);
   const q3 = B.runQuote(s, 'road', row(24, 30, 33), {});
-  ok(q3.refused === 0 && q3.bridge === 2 && q3.placed === 4 && q3.cost === 2 * ROAD + 2 * ROAD * MULT, 'road: dry, marsh, water, dry → a 2-tile span over the bank at bridge price (' + q3.cost + ')');
+  ok(PILE === 22000 && PILE > ROAD && PILE < ROAD * MULT, 'params.build.pileRoadCost is $22k: between a road tile ($' + ROAD + ') and a bridge tile ($' + ROAD * MULT + ')');
+  ok(q3.refused === 0 && q3.bridge === 1 && q3.piled === 1 && q3.placed === 4 && q3.cost === 2 * ROAD + PILE + ROAD * MULT, 'road: dry, marsh, water, dry → one tile on pilings, one of deck (' + q3.cost + ')');
   const pr3 = B.placeRun(s, 'road', row(24, 30, 33), { ignoreCash: true, noTie: true });   // crossings pass: a crossing ties both banks (crossings.test.mjs); this block is about the span, so no ties
-  ok(pr3.ok && pr3.placed === 4 && s.tiles.surface[at(31, 24)] === SURF.ROAD && s.tiles.surface[at(32, 24)] === SURF.ROAD && pr3.cost === q3.cost, 'laid: the marsh bank carries the road as deck, priced like the water tile');
-  ok(B.canPlace(s, 'road', 31, 25, {}).reason === 'Use a Boardwalk or a bridge, or raise the ground with Fill Land' || B.canPlace(s, 'road', 31, 25, {}).ok, 'a single click on open marsh still refuses (or the tile is dry): ' + B.canPlace(s, 'road', 31, 25, {}).reason);
-  { const rm = B.remove(s, { tile: at(31, 24) }, 'demolish'), rw = B.remove(s, { tile: at(32, 24) }, 'demolish'); ok(rm.ok && rw.ok && rm.refund === rw.refund && rm.refund > 0, 'demolishing the bank deck refunds like the water deck (' + rm.refund + ')'); }
+  ok(pr3.ok && pr3.placed === 4 && s.tiles.surface[at(31, 24)] === SURF.ROAD && s.tiles.surface[at(32, 24)] === SURF.ROAD && pr3.cost === q3.cost && B.isPiledRoad(s, at(31, 24)) && !B.isPiledRoad(s, at(32, 24)) && !B.isPiledRoad(s, at(30, 24)), 'laid: the marsh bank carries the road on pilings (isPiledRoad), the water tile is the deck');
+  { const c = B.canPlace(s, 'road', 31, 25, {}); ok(c.ok && !c.piled, 'a single click on dry ground beside it is an ordinary road tile'); }
+  { const rm = B.remove(s, { tile: at(31, 24) }, 'demolish'), rw = B.remove(s, { tile: at(32, 24) }, 'demolish'); ok(rm.ok && rw.ok && rm.refund > 0 && rw.refund > rm.refund && Math.abs(rm.refund / PILE - rw.refund / (ROAD * MULT)) < 1e-9, 'demolishing refunds each tile on its own price: pilings ' + rm.refund + ', deck ' + rw.refund); }
   for (const x of [30, 33]) B.remove(s, { tile: at(x, 24) }, 'demolish');
-  // (c) the roads pass's scene: a 3-tile bayou with 1-tile marsh banks. Crossings pass: bridgeMaxSpan caps the REACH (the water), the deck carries
-  //     over up to bridgeBankMax marsh tiles on each bank, so this is one 5-tile deck at bridge price (it used to be refused whole: on the generated
-  //     maps every reach has marsh banks, so nothing took a road bridge). A bank wider than bridgeBankMax, or 4 water tiles, is still refused whole —
-  //     and nothing is laid past the refused span (no orphan stub on the far bank)
+  // (c) the roads pass's scene: a 3-tile bayou with 1-tile marsh banks. bridgeMaxSpan caps the REACH (the water); the banks are pilings now, of any
+  //     width (bridgeBankMax is gone), so a wide bank is no longer a refusal. 4 water tiles are still refused whole, and nothing is laid past them
   marsh(31, 28); water(32, 28); water(33, 28); water(34, 28); marsh(35, 28);
   const q4 = B.runQuote(s, 'road', row(28, 29, 37), {});
-  ok(q4.refused === 0 && q4.bridge === 5 && q4.placed === 9 && q4.cost === 4 * ROAD + 5 * ROAD * MULT, 'marsh + 3 water + marsh: one 5-tile deck over the reach and both banks at bridge price (' + q4.cost + ')');
+  ok(q4.refused === 0 && q4.bridge === 3 && q4.piled === 2 && q4.placed === 9 && q4.cost === 4 * ROAD + 2 * PILE + 3 * ROAD * MULT, 'marsh + 3 water + marsh: a 3-tile deck over the reach and a tile on pilings on each bank (' + q4.cost + ')');
   const pr4 = B.placeRun(s, 'road', row(28, 29, 37), { ignoreCash: true, noTie: true });
   ok(pr4.placed === 9 && pr4.cost === q4.cost && [29, 30, 31, 32, 33, 34, 35, 36, 37].every((x) => s.tiles.surface[at(x, 28)] === SURF.ROAD), 'released: the road crosses, bank to bank');
   for (const x of [29, 30, 31, 32, 33, 34, 35, 36, 37]) B.remove(s, { tile: at(x, 28) }, 'demolish');
-  { const BANK = BSU.params.build.bridgeBankMax; ok(BANK === 2, 'params.build.bridgeBankMax is 2');
+  { ok(BSU.params.build.bridgeBankMax === undefined && BSU.params.build.roadBridgeBankMax === undefined, 'params.build.bridgeBankMax / roadBridgeBankMax are gone: a bank of any width is pilings');
     marsh(30, 28); marsh(29, 28);   // the west bank is now 3 marsh tiles wide
-    const qb = B.runQuote(s, 'road', row(28, 27, 37), {}), WIDE = 'Marsh bank too wide for a bridge (2 tiles at most): use a Boardwalk, or the Road Bridge (4)';   // water pass: the refusal names the Road Bridge when it would take the bank
-    ok(qb.refused === 9 && qb.skipped.slice(0, 7).every((k) => k.reason === WIDE) && qb.skipped.slice(7).every((k) => /^Not laid: /.test(k.reason)) && qb.cut === 2 && qb.placed === 2, 'a 3-tile marsh bank: the whole span refused with the bank reason, the two tiles past it not laid (' + (qb.skipped[0] && qb.skipped[0].reason) + ', cut ' + qb.cut + ')');
+    const qb = B.runQuote(s, 'road', row(28, 27, 37), {});
+    ok(qb.refused === 0 && qb.bridge === 3 && qb.piled === 4 && qb.placed === 11 && qb.cut === 0 && qb.cost === 4 * ROAD + 4 * PILE + 3 * ROAD * MULT, 'a 3-tile marsh bank: no refusal, three tiles on pilings up to the deck (' + qb.cost + '; it used to be "Marsh bank too wide for a bridge")');
     const prb = B.placeRun(s, 'road', row(28, 27, 37), { ignoreCash: true, noTie: true });
-    ok(prb.placed === 2 && s.tiles.surface[at(27, 28)] === SURF.ROAD && s.tiles.surface[at(28, 28)] === SURF.ROAD && [36, 37].every((x) => s.tiles.surface[at(x, 28)] === SURF.NONE), 'released: the near side is laid up to the bank, nothing on the far bank (no orphan stub)');
-    for (const x of [27, 28]) B.remove(s, { tile: at(x, 28) }, 'demolish');
+    ok(prb.placed === 11 && prb.cost === qb.cost && [27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37].every((x) => s.tiles.surface[at(x, 28)] === SURF.ROAD), 'released: the road is laid end to end');
+    for (let x = 27; x <= 37; x++) B.remove(s, { tile: at(x, 28) }, 'demolish');
   }
-  // (d) a marsh band with no water is still a boardwalk job; a span that never reaches dry ground is refused as such
+  // (d) a marsh band with no water: the road goes through on pilings (it used to be "Use a Boardwalk or a bridge"); a span that never reaches dry ground is still refused
   marsh(31, 32); marsh(32, 32);
   const q5 = B.runQuote(s, 'road', row(32, 30, 33), {});
-  ok(q5.refused === 3 && q5.skipped.slice(0, 2).every((k) => k.reason === 'Use a Boardwalk or a bridge, or raise the ground with Fill Land') && /^Not laid: /.test(q5.skipped[2].reason) && q5.cut === 1 && q5.placed === 1, 'a marsh band without water: "Use a Boardwalk or a bridge" on both tiles (crossings pass: and the tile past it is not laid)');
+  ok(q5.refused === 0 && q5.bridge === 0 && q5.piled === 2 && q5.placed === 4 && q5.cost === 2 * ROAD + 2 * PILE, 'a marsh band without water: two tiles on pilings between two road tiles (' + q5.cost + ')');
   water(31, 36); water(32, 36);
   const q6 = B.runQuote(s, 'road', row(36, 31, 32), {});
   ok(q6.refused === 2 && q6.skipped.every((k) => k.reason === 'Bridges start from dry ground'), 'a water-only run with no bank: "Bridges start from dry ground"');
@@ -249,8 +249,9 @@ const liveState = BSU.state;
     { const i = col(11, 30); st3.tiles.type[i] = T.MARSH; st3.tiles.elev[i] = 1; }
     { const i = col(14, 30); st3.tiles.type[i] = T.MARSH; st3.tiles.elev[i] = 1; }   // marsh NOT contiguous with the water (13 is dry): stays ground
     const cv4 = CV.build(st3);
-    ok(Math.abs(cv4.deck[col(12, 30)] - 4) < 1e-6 && Math.abs(cv4.deck[col(11, 30)] - 4) < 1e-6 && Math.abs(cv4.water[col(11, 30)] - 1) < 1e-6 && Number.isNaN(cv4.deck[col(10, 30)]) && Number.isNaN(cv4.deck[col(13, 30)]) && Number.isNaN(cv4.deck[col(14, 30)]), 'the bank (11,30) carries the deck at 4 ft standing in the marsh; the dry tiles and the far marsh tile do not');
-    ok(cv4.deckCount === 2 && cv4.steps.has(col(10, 30)) && cv4.steps.has(col(13, 30)), 'two deck tiles; the ramps land on the dry tiles either side (steps keyed by the lower tiles)'); }
+    // (movement and scale pass, S2: every road tile on undrained marsh stands on pilings now, so the far marsh tile is a deck too, with dry ground between)
+    ok(Math.abs(cv4.deck[col(12, 30)] - 4) < 1e-6 && Math.abs(cv4.deck[col(11, 30)] - 4) < 1e-6 && Math.abs(cv4.water[col(11, 30)] - 1) < 1e-6 && Number.isNaN(cv4.deck[col(10, 30)]) && Number.isNaN(cv4.deck[col(13, 30)]) && Math.abs(cv4.deck[col(14, 30)] - 4) < 1e-6 && Math.abs(cv4.water[col(14, 30)] - 1) < 1e-6, 'the bank (11,30) carries the deck at 4 ft standing in the marsh, and so does the marsh tile past the dry one (pilings); the dry tiles do not');
+    ok(cv4.deckCount === 3 && cv4.steps.has(col(10, 30)) && cv4.steps.has(col(13, 30)), 'three deck tiles; the ramps land on the dry tiles either side (steps keyed by the lower tiles)'); }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

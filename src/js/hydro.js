@@ -256,10 +256,11 @@
     ctx.land[i] = isWater ? 0 : 1;
     ctx.waterListDirty = true; ctx.lossDirty = true;
     const canal = (fl & F.CANAL) !== 0;
-    const paved = tiles.owner[i] >= 0 || (tiles.surface[i] >= 1 && tiles.surface[i] <= 3);
     const levee = tiles.crest[i] > 0;
     const preserve = (fl & F.PRESERVE) !== 0;
     const drained = (fl & F.DRAINED) !== 0;
+    // movement and scale pass (S2): a road on pilings (a road surface on undrained marsh) is NOT paving: the marsh under the deck soaks, drains and slows the water exactly as before
+    const paved = tiles.owner[i] >= 0 || (tiles.surface[i] >= 1 && tiles.surface[i] <= 3 && !(tiles.surface[i] === BSU.SURF.ROAD && ty === T.MARSH && !drained && !isWater));
     const marsh = ty === T.MARSH && !drained && !canal;   // water pass: a canal's bed is no marsh, whatever its elevation says (no marsh absorb, no head loss, no 0.15-ft floor)
     let absorb, drain;
     // class by type (POND is Wet class)
@@ -857,11 +858,11 @@
     const deckRoad = Math.max(th.bridgeSurge, (BSU.params.render.deckFt && BSU.params.render.deckFt.road) || 0);
     for (let a = 0; a < n; a++) {
       const i = list[a];
-      if (!land[i]) {   // bridge pass: a deck over water rewalks when the live head crosses its overtop threshold (water tiles never change depth class)
+      if (!land[i] || (surf[i] === SF.ROAD && type[i] === T.MARSH && !(state.tiles.flags[i] & F.DRAINED))) {   // bridge pass: a deck over water rewalks when the live head crosses its overtop threshold (water tiles never change depth class); S2: so does a road on pilings over the marsh
         const sf = surf[i];
         if (sf === SF.ROAD || sf === SF.BOARDWALK || sf === SF.BRIDGE) {
           const lim = sf === SF.BRIDGE ? (th.pedBridgeSurge || 6) : (sf === SF.ROAD ? deckRoad : th.bridgeSurge);
-          const over = (elev[i] + D[i] - liveStage(state, ctx, i, true)) > lim ? 1 : 0;
+          const over = (elev[i] + D[i] - (land[i] ? 0 : liveStage(state, ctx, i, true))) > lim ? 1 : 0;   // (a land tile's normal stage is 0: normalStageAt)
           if (over !== dov[i]) { dov[i] = over; try { if (typeof Tn.rewalk === 'function') Tn.rewalk(state, i); } catch (e) { BSU.error('hydro', 'classCrossings', e); } }
         }
       }

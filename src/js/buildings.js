@@ -99,6 +99,21 @@
   /** Chebyshev distance from a tile to the nearest tile of a footprint */
   function tileDist(tx, ty, b) { return rectDist(tx, ty, 1, 1, b.tx, b.ty, b.w, b.h); }
   function footprintOf(b) { return BSU.footprintTiles(b.tx, b.ty, b.w, b.h) || []; }
+  // movement and scale pass (S13, S16): a footprint that is not simply the row's. A TIER may carry its own (tiers[n - 1].w / .h: the Grand Habitat, 5 × 5),
+  // and a row may name the footprint it had before it grew (row.compact: the Practice Field, 4 × 3). Nothing new is saved: a building whose own
+  // w × h is smaller than its tier's is "compact" (an old save's field or upgraded habitat). It is drawn at its own size (SPR.COMPACT), keeps every tile
+  // it had and nothing else, and its card offers to rebuild it at full size when the ground is free (growQuote / grow).
+  /** the footprint {w, h} of `row` at `tier` (unrotated): the tier's own when it has one, else the row's */
+  function tierDims(row, tier) {
+    const d = { w: (row && row.w) | 0 || 1, h: (row && row.h) | 0 || 1 }, ts = row && Array.isArray(row.tiers) ? row.tiers : [];
+    for (let k = 0; k < Math.min(ts.length, tier | 0); k++) if (ts[k] && ts[k].w > 0 && ts[k].h > 0) { d.w = ts[k].w | 0; d.h = ts[k].h | 0; }   // (a later tier keeps the larger site: sprites.paintRow reads it the same way)
+    return d;
+  }
+  /** the tier a building is drawn and sized at: its own, or the one it is being rebuilt to (b.data.growTier, set while a tier with its own footprint builds) */
+  function sizeTier(b) { const g = b && b.data ? fin(b.data.growTier, 0) | 0 : 0; return Math.max(fin(b && b.tier, 0) | 0, g); }
+  /** the full footprint of building b as it stands (rotated like b) */
+  function fullDims(row, b, tier) { const d = tierDims(row, tier === undefined ? sizeTier(b) : tier), turned = (b.w | 0) !== (b.h | 0) ? ((b.w | 0) > (b.h | 0)) !== (d.w >= d.h) : (b.rot === 1 && d.w !== d.h); return turned ? { w: d.h, h: d.w } : d; }
+  function isCompactB(row, b) { if (!row || !b || row.kind !== 'footprint') return false; const d = fullDims(row, b); return (b.w | 0) * (b.h | 0) < d.w * d.h; }
   function isComplete(b) { return !!b && b.built >= 1 && !b.ruin; }
   function isClosed(b, day) { return b.closedUntil >= 0 && b.closedUntil >= day; }
   function wrOf(row, b) { const t = (b && b.tier > 0 && row.tiers[b.tier - 1]) || null; return (t && Number.isFinite(t.wr)) ? t.wr : row.wr; }
@@ -610,6 +625,8 @@
     return { tx: f.tx, ty: f.ty, i: BSU.idx(f.tx, f.ty), d: Math.max(Math.abs(f.tx - cx), Math.abs(f.ty - cy)) };
   }
   M.TIE_REASON = TIE_REASON;
+  /** movement and scale pass (S2): true when tile i carries a road on pilings (a road surface on a marsh tile: the marsh under it is untouched) */
+  M.isPiledRoad = function (state, i) { try { return !!(state && state.tiles && Number.isInteger(i) && i >= 0 && i < N && isPiledRoad(state, i)); } catch (e) { return false; } };
   /** complete, standing footprint buildings other than Founders' Hall (the tie-enforcement window counts these) */
   M.completedCount = function (state) { try { let n = 0; for (const b of M.list(state)) { if (!b || b.type === 'founders_hall' || !isComplete(b)) continue; const row = rowOf(b.type); if (row && row.kind === 'footprint') n++; } return n; } catch (e) { if (BSU.SELFTEST) throw e; BSU.error('buildings', 'completedCount', e); return 0; } };
   /** true while a footprint that cannot be tied to the network is refused (fewer than params.build.tieRefuseUntil complete buildings) */
@@ -678,14 +695,15 @@
         continue;
       }
       a.wet = isPed || ((isRoad || isWalk) && spanTile(state, i));
+      a.water = a.wet && !isLand(state, i);   // S2: a road's deck tile (its marsh tiles are piled road)
       let reason = '';
-      if (isRoad && a.wet) { const chk = bridgeSpanOk(state, i, run, row); if (!chk.ok) reason = chk.reason; }
-      if (!reason) { const r = M.canPlace(state, id, x, y, o); if (!r.ok) reason = r.reason || 'Cannot place here'; else { a.act = 'lay'; a.cost = fin(r.cost, 0); a.bridge = !!r.bridge; } }
+      if (isRoad && a.water) { const chk = bridgeSpanOk(state, i, run, row); if (!chk.ok) reason = chk.reason; }
+      if (!reason) { const r = M.canPlace(state, id, x, y, o); if (!r.ok) reason = r.reason || 'Cannot place here'; else { a.act = 'lay'; a.cost = fin(r.cost, 0); a.bridge = !!r.bridge; a.piled = !!r.piled; } }
       if (reason) { a.reason = reason; if (reason.indexOf('Already ') === 0) a.act = 'same'; }
     }
     let cut = -1, pre = null, post = null, cutWhy = '';
     const isRB = isRoadBridge(row);
-    if ((isPed || isRB) && !acts.some(function (a) { return a.wet; })) { for (const a of acts) if (a.act !== 'same') { a.act = 'skip'; a.reason = OVER_WATER; } }
+    if ((isPed || isRB) && !acts.some(function (a) { return isRB ? a.water : a.wet; })) { const why = (isRB && acts.some(function (a) { return a.wet; })) ? RB_MARSH : OVER_WATER; for (const a of acts) if (a.act !== 'same') { a.act = 'skip'; a.reason = why; } }   // (S2: a Road Bridge run over marsh alone is the Campus Road's job)
     else if (isRoad || isPed || isWalk) {
       const inRun = new Set(run), last = acts.length - 1;
       for (let k = 0; k <= last && cut < 0; k++) {
@@ -705,6 +723,15 @@
           if (k === 0) pre = null;
           cutWhy = why;
           if (isWalk) cut = at + 1;   // a boardwalk is laid up to the blocked tile; the rest is "past it"
+          else if (isRoad) {   // S2: the piled road is laid up to the refused tile; a deck never ends over the water, so the water tiles just before it go too
+            let from = at; while (from > k && acts[from - 1].water) from--;
+            for (let q = from; q <= b; q++) {
+              if (acts[q].act === 'same') continue;
+              if (q <= at) { acts[q].act = 'skip'; acts[q].reason = why; }
+              else if (acts[q].act !== 'skip') { acts[q].act = 'skip'; acts[q].reason = PAST_REASON; acts[q].past = true; }   // (the rest of a refused reach keeps its own reason)
+            }
+            cut = b + 1;
+          }
           else { for (let q = k; q <= b; q++) if (acts[q].act !== 'same') { acts[q].act = 'skip'; acts[q].reason = why; } cut = b + 1; }
         }
         k = b;
@@ -715,11 +742,15 @@
         pre = null; post = null;
         for (const a of acts) if (a.act === 'landing') { a.act = 'skip'; a.reason = cutWhy || 'Bridges go over water'; }
       }
-      if (isRB && !acts.some(function (a) { return a.wet && (a.act === 'lay' || a.act === 'same'); })) {   // water pass: a Road Bridge whose span is refused lays no stray approach road
+      if (isRB && !acts.some(function (a) { return a.water && (a.act === 'lay' || a.act === 'same'); })) {   // water pass: a Road Bridge whose span is refused lays no stray approach road
         for (const a of acts) if (a.act === 'lay') { a.act = 'skip'; a.reason = cutWhy || OVER_WATER; }
       }
     }
     let crossing = false; for (const a of acts) if (a.wet && a.act === 'lay') { crossing = true; break; }
+    if (crossing && isRoad && cut >= 0) {   // S2: a road cut short at water it cannot bridge ends on its pilings at the water's edge. That is no crossing: it gets the run's ordinary tie, not a far-bank tie from a dead end
+      let lastC = null; for (let k = 0; k < cut && k < acts.length; k++) if (acts[k].act !== 'skip') lastC = acts[k];
+      if (lastC && lastC.wet) crossing = false;
+    }
     return { acts: acts, cut: cut, pre: pre, post: post, crossing: crossing };
   }
   /** the tiles a planned run will carry, in order, up to the cut (laid, landings, passed-over tiles): [[i, wet], …] */
@@ -984,7 +1015,7 @@
    *  placed / cost), extra: [i…] (landings just off a run that starts / ends on the water), cut (tiles not laid past a refused crossing, counted in
    *  refused), clears (plants standing on the tiles the run and its ties will lay: a surface clears its tile; clearsRun = the run's own tiles only). opts.rot is passed through. */
   M.runQuote = function (state, id, tiles, opts) {
-    const out = { n: 0, skipped: [], refused: 0, same: [], placed: 0, cost: 0, wet: 0, bridge: 0, tie: null, touches: false, cross: null, landings: 0, landingCost: 0, extra: [], cut: 0, clears: 0, clearsRun: 0, canal: null, ring: null };
+    const out = { n: 0, skipped: [], refused: 0, same: [], placed: 0, cost: 0, wet: 0, bridge: 0, piled: 0, pileCost: 0, bridgeCost: 0, tie: null, touches: false, cross: null, landings: 0, landingCost: 0, extra: [], cut: 0, clears: 0, clearsRun: 0, canal: null, ring: null };
     try {
       const row = rowOf(id); if (!row || !state || !state.tiles || !Array.isArray(tiles)) return out;
       opts = opts || {};
@@ -995,7 +1026,7 @@
       const plan = runPlan(state, row, run, opts), laid = new Set();
       for (const a of plan.acts) {
         if (!isLand(state, a.i) || isMarsh(state, a.i)) out.wet++;
-        if (a.act === 'lay') { out.placed++; out.cost += a.cost; if (a.bridge) out.bridge++; laid.add(a.i); }
+        if (a.act === 'lay') { out.placed++; out.cost += a.cost; if (a.bridge) { out.bridge++; out.bridgeCost += a.cost; } if (a.piled) { out.piled++; out.pileCost += a.cost; } laid.add(a.i); }
         else if (a.act === 'landing') { out.placed++; out.cost += a.cost; out.landings++; out.landingCost += a.cost; laid.add(a.i); }
         else if (a.act === 'same') { if (!a.land) out.same.push(a.i); }
         else { out.skipped.push({ i: a.i, reason: a.reason }); out.refused++; if (a.past) out.cut++; }
@@ -1079,27 +1110,31 @@
   // water pass (N7, "vehicle bridge"): the Road Bridge row is a road whose own reach is roadBridgeMaxSpan (8) water tiles with roadBridgeBankMax (4)
   // marsh tiles per bank; it lays Campus Road on the dry ground of its run (road price) and deck over the span (its own price, the bridge
   // price), must cross water, and a Campus Road run refused for its length names it.
+  // movement and scale pass (S2, "roads through the wet ground on pilings"): a road run no longer refuses marsh. Every marsh tile of a Campus Road or
+  // Road Bridge run is a ROAD ON PILINGS (the same SURF.ROAD, on a marsh tile: nothing new is saved) at params.build.pileRoadCost, any width; the
+  // water tiles between them are still bridge deck under the reach rule below, and the deck now lands on dry ground OR on the piled road beside it
+  // (the old marsh-bank cap, bridgeBankMax / roadBridgeBankMax, is gone with its refusal). Open water wider than the reach still refuses, naming the
+  // Road Bridge. A crossing that is refused is laid up to the tile before it (the causeway reaches the water's edge), never past it.
   const SPAN_DRY = 'Bridges start from dry ground', OVER_WATER = 'Bridges go over water';
-  const MARSH_ROAD = 'Use a Boardwalk or a bridge, or raise the ground with Fill Land';   // quick wins (S4): every wet-ground refusal ends by naming Fill Land
+  const RB_MARSH = 'A Road Bridge goes over water: the Campus Road crosses marsh on pilings';
+  const MARSH_ROAD = 'Too wet: drain it, add Pilings, or raise the ground with Fill Land';   // (a footprint row under the road rule: none in the catalog; a road RUN lays pilings on marsh)
   function isRoadBridge(row) { return !!row && row.id === 'road_bridge'; }
   function spanMax(row) { return isRoadBridge(row) ? Math.max(1, fin(PB.roadBridgeMaxSpan, 8) | 0) : PB.bridgeMaxSpan; }
-  function bankMax(row) { return isRoadBridge(row) ? Math.max(0, fin(PB.roadBridgeBankMax, 4) | 0) : Math.max(0, fin(PB.bridgeBankMax, 2) | 0); }
   function rbRow() { return rowOf('road_bridge'); }
+  function pileCost() { return Math.max(0, Math.round(fin(PB.pileRoadCost, 22000))); }
+  /** S2: a road standing on pilings: a road surface on a marsh tile (the marsh under it is untouched: see hydro's tile tables and terrain.walkClassOf) */
+  function isPiledRoad(state, i) { return state.tiles.surface[i] === SURF.ROAD && isMarsh(state, i); }
   function spanLongReason(row) { return isRoadBridge(row) ? 'A Road Bridge spans ' + spanMax(row) + ' tiles at most' : 'Bridges span ' + PB.bridgeMaxSpan + ' tiles at most'; }
   function spanWaterReason(row, reach) {
     if (isRoadBridge(row)) return 'A Road Bridge spans ' + spanMax(row) + ' water tiles at most (this reach is ' + reach + ')';
     const rb = rbRow();
     return 'Bridges span ' + PB.bridgeMaxSpan + ' water tiles at most (this reach is ' + reach + ')' + (rb && reach <= spanMax(rb) ? ': use the Road Bridge (up to ' + spanMax(rb) + ')' : '');
   }
-  function spanBankReason(row, wide) {
-    const n = bankMax(row), tiles = n + (n === 1 ? ' tile' : ' tiles');
-    if (isRoadBridge(row)) return 'Marsh bank too wide for a Road Bridge (' + tiles + ' at most): cross where the marsh is narrower, or raise the ground with Fill Land';
-    const rb = rbRow();
-    return 'Marsh bank too wide for a bridge (' + tiles + ' at most): use a Boardwalk' + (rb && wide <= bankMax(rb) ? ', or the Road Bridge (' + bankMax(rb) + ')' : '');
-  }
   function spanTile(state, i) { return hasWaterFlag(state, i) || isMarsh(state, i); }
   function dryLand(state, i) { return isLand(state, i) && !isMarsh(state, i); }
-  /** true when the run (opts.tiles) contains a legal span through tile i (road bridges): a reach of ≤ bridgeMaxSpan water tiles with ≤ bridgeBankMax marsh tiles on each bank */
+  /** true when the run (opts.tiles) contains a legal span through WATER tile i (road bridges): a reach of ≤ bridgeMaxSpan water tiles (first to last
+   *  water tile of the wet stretch; a marsh island between them counts) that lands, at each end, on dry ground or on the marsh tile beside it (piled
+   *  road, laid by the same run: S2), or, where the run ends on the water, beside dry ground or an existing road */
   function bridgeSpanOk(state, i, run, row) {
     const surf = state.tiles.surface;
     if (Array.isArray(run) && run.length) {
@@ -1108,18 +1143,17 @@
       let a = k, b = k;
       while (a - 1 >= 0 && spanTile(state, run[a - 1])) a--;
       while (b + 1 < run.length && spanTile(state, run[b + 1])) b++;
-      let w0 = -1, w1 = -1; for (let q = a; q <= b; q++) if (hasWaterFlag(state, run[q])) { if (w0 < 0) w0 = q; w1 = q; }
-      if (w0 < 0) return { ok: false, reason: MARSH_ROAD };
-      const reach = w1 - w0 + 1, bkMax = bankMax(row);   // the reach: first to last water tile (a marsh island between them counts)
+      let w0 = -1, w1 = -1; for (let q = a; q <= b; q++) if (hasWaterFlag(state, run[q]) || !isLand(state, run[q])) { if (w0 < 0) w0 = q; w1 = q; }
+      if (w0 < 0) return { ok: true };   // marsh only: pilings, no span
+      const reach = w1 - w0 + 1;   // the reach: first to last water tile (a marsh island between them counts)
       if (reach > spanMax(row)) return { ok: false, reason: spanWaterReason(row, reach) };
-      if (w0 - a > bkMax || b - w1 > bkMax) return { ok: false, reason: spanBankReason(row, Math.max(w0 - a, b - w1)) };
-      const before = a - 1 >= 0 ? run[a - 1] : -1, after = b + 1 < run.length ? run[b + 1] : -1;
-      const landBefore = before >= 0 && dryLand(state, before), landAfter = after >= 0 && dryLand(state, after);
+      const before = w0 - 1 >= 0 ? run[w0 - 1] : -1, after = w1 + 1 < run.length ? run[w1 + 1] : -1;
+      const landBefore = before >= 0 && isLand(state, before), landAfter = after >= 0 && isLand(state, after);   // dry ground, or marsh (piled by this run)
       // an end may also be an existing bridge tile continuing off the run, or an existing road on land
       if (!landBefore && !landAfter) return { ok: false, reason: SPAN_DRY };
       if (!(landBefore && landAfter)) {
         // one end open: allowed only if the open end touches dry ground or an existing road tile
-        const openEnd = landBefore ? run[b] : run[a];
+        const openEnd = landBefore ? run[w1] : run[w0];
         let touches = false;
         for (const n of BSU.nbr4(openEnd)) if (run.indexOf(n) < 0 && (dryLand(state, n) || surf[n] === SURF.ROAD)) touches = true;
         if (!touches) return { ok: false, reason: SPAN_DRY };
@@ -1184,9 +1218,9 @@
         if (surf === SURF.FENCE) return 'Fence in the way';
         if (surf === SURF.BOARDWALK || surf === SURF.BRIDGE) return 'Occupied';
         if (water) { const b = bridgeSpanOk(state, i, opts.tiles, row); if (!b.ok) return b.reason; r.bridge = true; return ''; }
-        if (isMarsh(state, i)) {   // roads pass: a marsh bank inside a run's bridge span is deck (bridge price); any other marsh is refused as before
-          if (Array.isArray(opts.tiles) && opts.tiles.length > 1) { const b = bridgeSpanOk(state, i, opts.tiles, row); if (b.ok) { r.bridge = true; return ''; } return b.reason; }
-          return isRoadBridge(row) ? OVER_WATER : MARSH_ROAD;
+        if (isMarsh(state, i)) {   // movement and scale pass (S2): a road on pilings, at params.build.pileRoadCost; the Road Bridge lays them only as part of a run (it must cross water: runPlan)
+          if (isRoadBridge(row) && !(Array.isArray(opts.tiles) && opts.tiles.length > 1 && opts.tiles.indexOf(i) >= 0)) return RB_MARSH;
+          r.piled = true; return '';
         }
         if (isRoadBridge(row) && !(Array.isArray(opts.tiles) && opts.tiles.length > 1 && opts.tiles.indexOf(i) >= 0)) return OVER_WATER;   // water pass: on dry ground the Road Bridge lays road only as part of a run that crosses water
         return '';
@@ -1372,6 +1406,8 @@
       // 7. marsh → pilings
       if (marsh && !row.allowMarsh) return fail(r, 'Too wet: drain it, add Pilings, or raise the ground with Fill Land');
       if (marsh || row.alwaysPilings || opts.pilings === true) r.needsPilings = true;
+    } else if (r.piled) {
+      base = pileCost();   // S2: a road on pilings (the Campus Road's and the Road Bridge's marsh tiles alike)
     } else if (isRoadBridge(row)) {
       base = r.bridge ? row.cost : fin((rowOf('road') || row).cost, row.cost);   // water pass: the deck at the Road Bridge's own price, the approach on dry ground at the Campus Road's
     } else if (r.bridge) {
@@ -1918,7 +1954,7 @@
     if (isCanal(state, i) && cat.canal) v += cat.canal.cost;
     const s = tl.surface[i];
     if (s === SURF.PATH && cat.path) v += cat.path.cost;
-    if (s === SURF.ROAD && cat.road) v += cat.road.cost * (spanTile(state, i) ? PB.bridgeCostMult : 1);   // roads pass: a deck over the marsh bank was bridge-priced too
+    if (s === SURF.ROAD && cat.road) v += isMarsh(state, i) ? pileCost() : cat.road.cost * (hasWaterFlag(state, i) || !isLand(state, i) ? PB.bridgeCostMult : 1);   // S2: a road on pilings refunds at the pile price (a marsh-bank deck laid before the pass was bridge-priced: it refunds as pilings now)
     if (s === SURF.BOARDWALK && cat.boardwalk) v += cat.boardwalk.cost;
     if (s === SURF.BRIDGE && cat.bridge) v += cat.bridge.cost;
     if (s === SURF.FENCE && cat.gator_fence) v += cat.gator_fence.cost;
@@ -2172,14 +2208,14 @@
     return out;
   }
   M.upgradeQuote = function (state, id) {
-    const out = { ok: false, next: null, reason: '', needs: [], inProgress: false, doneDay: -1, gains: [], closed: false };
+    const out = { ok: false, next: null, reason: '', needs: [], inProgress: false, doneDay: -1, gains: [], closed: false, site: null, blockers: [], show: null };
     try {
       const b = M.get(state, id);
       if (!b) { out.reason = 'Pick a building'; return out; }
       const row = rowOf(b.type);
       if (!row || !Array.isArray(row.tiers) || !row.tiers.length) { out.reason = 'Nothing to upgrade'; return out; }
       const next = row.tiers.find(function (t) { return t.tier === fin(b.tier, 0) + 1; });
-      if (next) out.next = { tier: next.tier, name: next.name || ('Tier ' + next.tier), cost: fin(next.cost, 0), upkeep: fin(next.upkeep, 0), seats: fin(next.seats, 0), night: !!next.night, buildDays: fin(next.buildDays, PB.tierUpgradeDays) }; if (next) { out.gains = tierGains(row, b, next); out.closed = true; }   // more buildings pass: the real gains, and that it is closed while it builds
+      if (next) out.next = { tier: next.tier, name: next.name || ('Tier ' + next.tier), cost: fin(next.cost, 0), upkeep: fin(next.upkeep, 0), seats: fin(next.seats, 0), night: !!next.night, buildDays: fin(next.buildDays, PB.tierUpgradeDays) }; if (next) { const d = tierDims(row, next.tier); if (d.w * d.h > row.w * row.h) { out.next.w = d.w; out.next.h = d.h; } } if (next) { out.gains = tierGains(row, b, next); out.closed = true; }   // more buildings pass: the real gains, and that it is closed while it builds
       if (b.upgradeDoneDay >= 0) { out.inProgress = true; out.doneDay = b.upgradeDoneDay; out.reason = 'Upgrade in progress'; return out; }
       if (!isComplete(b)) { out.reason = b.ruin ? 'A ruin cannot be upgraded' : 'Still under construction'; return out; }
       if (!next) { out.reason = 'Top tier'; return out; }
@@ -2187,6 +2223,15 @@
       const pr = dep.progress();
       const okUnlock = (pr && typeof pr.unlockOk === 'function') ? pr.unlockOk(state, next.unlock) !== false : unlockOkLocal(state, next.unlock);
       if (!okUnlock) for (const n of unlockNeeds(state, next.unlock)) out.needs.push(n);
+      { const d = tierDims(row, next.tier), d0 = tierDims(row, sizeTier(b));   // movement and scale pass (S13): a tier with its own, larger footprint needs the extra ground free
+        // (the TIER must be the larger one: a building saved on its row's older, smaller site (S16) upgrades where it stands, as it always could; Rebuild at full size stays the player's own choice)
+        if (d.w * d.h > d0.w * d0.h && d.w * d.h > (b.w | 0) * (b.h | 0)) {
+          const gp = growPlan(state, b, row, next.tier);
+          out.site = { tx: gp.tx, ty: gp.ty, w: gp.w, h: gp.h, tiles: gp.all, add: gp.tiles, ok: gp.ok };   // the outline the card shows on the map before paying
+          out.blockers = gp.blockers; out.show = gp.blockers.length ? { tx: gp.blockers[0].tx, ty: gp.blockers[0].ty } : null;
+          if (!gp.ok) out.needs.push(gp.need);
+        }
+      }
       const cash = cashNeed(state, next.cost); if (cash) out.needs.push(cash);
       out.ok = out.needs.length === 0;
       if (!out.ok) out.reason = 'Needs ' + out.needs.join(' and ');
@@ -2202,11 +2247,120 @@
       if (!q.ok) return { ok: false, cost: (next && !q.inProgress && isComplete(b)) ? next.cost : 0, tier: b.tier, reason: q.reason || 'Cannot upgrade' };
       if (!charge(state, next.cost, 'construction', { i: BSU.idx(b.tx, b.ty) })) return { ok: false, cost: next.cost, tier: b.tier, reason: 'Not enough cash' };
       const day = dayOf(state);
+      if (q.site && q.site.ok) {   // S13: the larger footprint is taken when the work starts (nothing else can be built on it meanwhile); the site is drawn at the new tier, in scaffolding
+        const row = rowOf(b.type), gp = growPlan(state, b, row, next.tier);
+        if (gp.ok) { applyGrow(state, b, gp); b.data.growTier = next.tier; }
+      }
       b.upgradeDoneDay = day + next.buildDays;
       b.closedUntil = Math.max(b.closedUntil, b.upgradeDoneDay);
       dirtyAll(cache(state));
       return { ok: true, cost: next.cost, tier: next.tier };
     } catch (e) { if (BSU.SELFTEST) throw e; BSU.error('buildings', 'upgrade', e); return { ok: false, cost: 0, tier: 0, reason: 'Cannot upgrade' }; }
+  };
+  // ---- movement and scale pass (S13, S16): growing a building onto the ground around it -----------------------------------------------------
+  const GROW_WHAT = { 1: 'a path', 2: 'a road', 3: 'a boardwalk', 4: 'a fence', 5: 'a bridge' };
+  /** what stands on tile i that a growing footprint cannot take ('' = free ground); `b` is the building that grows (its own tiles are free) */
+  function growBlock(state, b, i, res, charterBad) {
+    const tl = state.tiles, o = tl.owner[i];
+    if (o === b.id) return '';
+    if (o >= 0) { const ob = state.buildings[o], orow = ob && rowOf(ob.type); return (ob && ob.name) || (orow && orow.name) || 'a building'; }
+    if (charterBad && charterBad[i]) return 'State land (not chartered)';
+    if (!isLand(state, i)) return 'open water';
+    if (isMound(state, i)) return 'the Mounds';
+    if (isPreserve(state, i)) return 'a Wetland Preserve';
+    if (fillBusy(state, i)) return 'ground being filled';
+    if (res && res.indexOf(i) >= 0) return 'ground kept for Founders’ Hall';
+    if (tl.crest[i] > 0) return tl.crest[i] >= 12 ? 'a floodwall' : 'a levee';
+    if (isCanal(state, i)) return 'a canal';
+    if (tl.surface[i] !== SURF.NONE) return GROW_WHAT[tl.surface[i]] || 'a surface';
+    if (isMarsh(state, i) && !b.pilings) return 'marsh (too wet without Pilings)';
+    return '';
+  }
+  /** where building b would stand at `tier`'s footprint, and what is in the way: {ok, tx, ty, w, h, all: [every tile], tiles: [the tiles to take], blockers:
+   *  [{i, tx, ty, what}], need (the words after "Needs"), clears (plants on the new tiles)}. The rectangle always contains the building as it stands; the edge
+   *  that faces its path stays where it is when the ground allows (it grows back and sideways), any other fit otherwise; with no free fit, the one with the
+   *  fewest tiles in the way is reported. */
+  function growPlan(state, b, row, tier) {
+    const d = fullDims(row, b, tier), w0 = b.w | 0, h0 = b.h | 0, out = { ok: false, tx: b.tx | 0, ty: b.ty | 0, w: w0, h: h0, all: footprintOf(b), tiles: [], blockers: [], need: '', clears: 0 };
+    const gw = d.w - w0, gh = d.h - h0;
+    if (gw < 0 || gh < 0 || (gw === 0 && gh === 0)) { out.need = 'nothing: it is at full size'; return out; }
+    const surf = state.tiles.surface, res = reservedTiles(state), acc = function (x, y) { return x >= 0 && y >= 0 && x < W && y < H && isAccessSurface(surf[y * W + x]); };
+    let frontX = false, frontY = false;   // which edge faces a path: +x (the SE edge) or +y (the SW edge), as render.frontLeftOf reads it
+    for (let y = b.ty; y < b.ty + h0 && !frontX; y++) if (acc(b.tx + w0, y)) frontX = true;
+    if (!frontX) for (let x = b.tx; x < b.tx + w0 && !frontY; x++) if (acc(x, b.ty + h0)) frontY = true;
+    if (!frontX && !frontY) frontX = true;
+    const mid = function (n) { const o = [], c = n >> 1; for (let k = 0; k <= n; k++) { const v = c + ((k & 1) ? (k + 1) >> 1 : -(k >> 1)); if (v >= 0 && v <= n && o.indexOf(v) < 0) o.push(v); } for (let v = 0; v <= n; v++) if (o.indexOf(v) < 0) o.push(v); return o; };
+    const xs = frontX ? [gw].concat(mid(gw).filter(function (v) { return v !== gw; })) : mid(gw), ys = frontY ? [gh].concat(mid(gh).filter(function (v) { return v !== gh; })) : mid(gh);
+    const cands = [];   // (dx, dy) = how far the origin moves back; the front-keeping fits first
+    for (const dx of xs) for (const dy of ys) cands.push([dx, dy, (frontX && dx !== gw) || (frontY && dy !== gh) ? 1 : 0]);
+    cands.sort(function (p, q) { return p[2] - q[2]; });
+    let best = null;
+    for (const c of cands) {
+      const tx = b.tx - c[0], ty = b.ty - c[1], blk = [], add = [];
+      const all = (tx >= 0 && ty >= 0 && tx + d.w <= W && ty + d.h <= H) ? BSU.footprintTiles(tx, ty, d.w, d.h) : null;
+      if (!all) { if (!best) best = { tx: tx, ty: ty, all: [], add: [], blk: [{ i: -1, tx: BSU.clamp(tx, 0, W - 1), ty: BSU.clamp(ty, 0, H - 1), what: 'the edge of the map' }], n: 1e6 }; continue; }
+      let bad = null; { const ch = charterRefusal(state, all); if (ch) { bad = {}; const cm = charterMask(state); for (const i of all) if (cm && cm[i] !== 1) bad[i] = 1; } }
+      for (const i of all) { if (state.tiles.owner[i] === b.id) continue; add.push(i); const what = growBlock(state, b, i, res, bad); if (what) blk.push({ i: i, tx: i % W, ty: (i / W) | 0, what: what }); }
+      if (!best || blk.length < best.n) best = { tx: tx, ty: ty, all: all, add: add, blk: blk, n: blk.length };
+      if (!blk.length) break;
+    }
+    out.tx = best.tx; out.ty = best.ty; out.w = d.w; out.h = d.h; out.all = best.all; out.tiles = best.add; out.blockers = best.blk; out.ok = best.blk.length === 0 && best.all.length > 0;
+    if (out.ok) out.clears = vegCount(state, new Set(best.add));
+    else {
+      const names = []; for (const k of best.blk) if (names.indexOf(k.what) < 0) names.push(k.what);
+      const n = best.blk.length, list = names.slice(0, 2).join(' and ') + (names.length > 2 ? ' and more' : '');
+      out.need = 'clear ground for its ' + d.w + ' × ' + d.h + ' site (' + list + (n > 1e5 ? '' : ' on ' + n + (n === 1 ? ' tile' : ' tiles')) + ' in the way)';
+    }
+    return out;
+  }
+  /** take the plan's tiles: the plants on them go (as a new building's do), the building's rectangle becomes the plan's; nothing else on the map changes */
+  function applyGrow(state, b, gp) {
+    for (const i of gp.tiles) { const e1 = {}; clearVegAt(state, i, e1); }
+    { // the new ground is levelled to the building's own when the whole site would be steeper than a footprint may be (placeInner's grading rule); the building never moves
+      const el = state.tiles.elev, old = footprintOf(b); let lo = 1e9, hi = -1e9, mean = 0;
+      for (const i of gp.all) { if (el[i] < lo) lo = el[i]; if (el[i] > hi) hi = el[i]; }
+      for (const i of old) mean += el[i]; mean /= Math.max(1, old.length);
+      if (hi - lo > PB.slopeFt) for (const i of gp.tiles) setElev(state, i, mean);
+    }
+    for (const i of footprintOf(b)) if (gp.all.indexOf(i) < 0 && state.tiles.owner[i] === b.id) { state.tiles.owner[i] = -1; rewalk(state, i); touch(state, i, 'decor'); }   // (never happens: the plan contains the old rectangle)
+    b.tx = gp.tx; b.ty = gp.ty; b.w = gp.w; b.h = gp.h;
+    for (const i of gp.all) { state.tiles.owner[i] = b.id; rewalk(state, i); touch(state, i, 'decor'); }
+    const c = cache(state); c.connectedDirty = true; c.undo = null; dirtyAll(c);
+    emit(EV.BUILDING_PLACED, { id: b.id, type: b.type, tx: b.tx, ty: b.ty, w: b.w, h: b.h, cost: 0, pilings: b.pilings, grown: true });
+  }
+  /** the footprint {w, h} of catalog row `rowId` at `tier` (unrotated): the tier's own when it has one (the Grand Habitat), else the row's */
+  M.tierDims = function (rowId, tier) { try { const row = typeof rowId === 'string' ? rowOf(rowId) : rowId; return row ? tierDims(row, fin(tier, 0) | 0) : { w: 1, h: 1 }; } catch (e) { return { w: 1, h: 1 }; } };
+  /** true when building b (struct or id) stands on a smaller footprint than its row / tier has now (a save made before the footprint grew): drawn at its own size, offered a rebuild */
+  M.isCompact = function (state, b) { try { if (Number.isInteger(b)) b = M.get(state, b); return !!b && isCompactB(rowOf(b.type), b); } catch (e) { return false; } };
+  /** the tier a building's sprite is drawn at (its tier, or the tier it is being rebuilt to while that tier's larger site is under scaffolding) */
+  M.sizeTier = function (b) { try { return b ? sizeTier(b) : 0; } catch (e) { return 0; } };
+  /** what rebuilding a compact building at full size would take: {ok, reason, compact, w, h, tx, ty, tiles: [the site], add: [the new tiles], blockers: [{i, tx, ty, what}],
+   *  show: {tx, ty} | null (the first thing in the way), clears, cost: 0}. ok = the ground is free. Nothing is moved, deleted or overlapped either way. */
+  M.growQuote = function (state, id) {
+    const out = { ok: false, reason: '', compact: false, w: 0, h: 0, tx: 0, ty: 0, tiles: [], add: [], blockers: [], show: null, clears: 0, cost: 0 };
+    try {
+      const b = M.get(state, id), row = b && rowOf(b.type);
+      if (!b || !row) { out.reason = 'Pick a building'; return out; }
+      out.compact = isCompactB(row, b); out.w = b.w; out.h = b.h; out.tx = b.tx; out.ty = b.ty;
+      if (!out.compact) { out.reason = 'Already at full size'; return out; }
+      const gp = growPlan(state, b, row, sizeTier(b));
+      out.w = gp.w; out.h = gp.h; out.tx = gp.tx; out.ty = gp.ty; out.tiles = gp.all; out.add = gp.tiles; out.blockers = gp.blockers; out.clears = gp.clears;
+      out.show = gp.blockers.length ? { tx: gp.blockers[0].tx, ty: gp.blockers[0].ty } : null;
+      if (!isComplete(b)) { out.reason = b.ruin ? 'A ruin cannot be rebuilt larger' : 'Still under construction'; return out; }
+      if (b.upgradeDoneDay >= 0) { out.reason = 'Upgrade in progress'; return out; }
+      if (!gp.ok) { out.reason = 'Needs ' + gp.need; return out; }
+      out.ok = true; return out;
+    } catch (e) { if (BSU.SELFTEST) throw e; BSU.error('buildings', 'growQuote', e); out.ok = false; out.reason = 'Cannot rebuild'; return out; }
+  };
+  /** rebuild a compact building at its full footprint (free: the art is larger, the numbers are the same); refuses with growQuote's reason. → {ok, reason, w, h} */
+  M.grow = function (state, id) {
+    try {
+      const q = M.growQuote(state, id); if (!q.ok) return { ok: false, reason: q.reason || 'Cannot rebuild', w: q.w, h: q.h };
+      const b = M.get(state, id), row = rowOf(b.type), gp = growPlan(state, b, row, sizeTier(b));
+      if (!gp.ok) return { ok: false, reason: 'Needs ' + gp.need, w: gp.w, h: gp.h };
+      applyGrow(state, b, gp);
+      return { ok: true, reason: '', w: b.w, h: b.h };
+    } catch (e) { if (BSU.SELFTEST) throw e; BSU.error('buildings', 'grow', e); return { ok: false, reason: 'Cannot rebuild', w: 0, h: 0 }; }
   };
   /** 'gatorProofDumpsters' ($5k once, dining hall) | 'nutriaBounty' (post) | 'active' (abatement) */
   M.setPolicy = function (state, id, key, value) {
@@ -3619,7 +3773,7 @@
         if (b.type === 'stadium' && nm.stadium && nm.stadium[b.tier]) b.name = nm.stadium[b.tier];
         if (b.type === 'practice_field' && b.tier === 1) b.name = (nm.stadium && nm.stadium[0]) || 'Bayou Field';
         else if (b.type !== 'stadium' && row.tiers && row.tiers[b.tier - 1] && row.tiers[b.tier - 1].name) b.name = row.tiers[b.tier - 1].name;   // more buildings pass: the Library becomes the Research Library, the Parking Lot the Parking Garage
-        b.upgradeDoneDay = -1;
+        b.upgradeDoneDay = -1; if (b.data && b.data.growTier) b.data.growTier = 0;
         if (b.closedUntil >= 0 && b.closedUntil <= day) b.closedUntil = -1;
         dirtyAll(c);
         emit(EV.BUILDING_UPGRADED, { id: b.id, type: b.type, tier: b.tier });
@@ -3843,7 +3997,7 @@
       r = M.canPlace(s, 'dorm', f.tx, f.ty + 2, { rot: 0 });
       A(!r.ok && r.reason === 'Occupied', 'overlapping founders → Occupied: ' + r.reason);
       r = M.canPlace(s, 'road', 40, 30, {});
-      A(!r.ok && r.reason === MARSH_ROAD, 'road on marsh: ' + r.reason);
+      A(r.ok && r.piled === true && r.cost === pileCost() && r.cost > rowOf('road').cost && r.cost < rowOf('road').cost * PB.bridgeCostMult, 'S2: a road on marsh stands on pilings, priced between the road and a deck tile (' + r.reason + ' ' + r.cost + ')');
       r = M.canPlace(s, 'stadium', 38, 9, {});
       A(!r.ok && r.reason === 'Needs a Road within 4', 'stadium without road: ' + r.reason);
       r = M.canPlace(s, 'dorm', 100, 3, {});

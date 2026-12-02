@@ -713,6 +713,7 @@ input[type="checkbox"]{accent-color:var(--primary)}
 .insp-up{flex:1 1 100%;order:-1;display:flex;flex-direction:column;align-items:flex-start;gap:.4rem;margin-bottom:.4rem}
 .insp-up .btn{max-width:100%;height:auto;padding:.4rem 1.2rem;white-space:normal;text-align:left}
 .up-gain{color:var(--on-surface-variant)} .up-now{font-weight:600} .up-why{color:var(--warn-text)}
+.insp-visit{margin:0 0 .6rem;color:var(--on-surface)} .insp-visit.off{color:var(--warn-text)}
 #card-firstTie .card-kicker{color:var(--primary)}
 /* land office (L2): the sections map, the detail block, the Grounds-tab card */
 #panel-land .land-wrap{display:flex;gap:2rem;align-items:flex-start;flex-wrap:wrap;margin:1.2rem 0}

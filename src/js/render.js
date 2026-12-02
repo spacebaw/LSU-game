@@ -92,6 +92,7 @@
   const view = { vw: 1280, vh: 720, dpr: 1, x0: 0, y0: 0, x1: 63, y1: 63 };
   let shakeUntil = 0, shakePx = 0, hitStopUntilMs = 0;
   const flashes = [];
+  let siteSpec = null;   // movement and scale pass: M.siteOutline
   let ghostSpec = null, overlayFadeStart = 0;
   const passes = [];                                 // {name, fn, order, builtin}
   const passMs = Object.create(null);
@@ -166,7 +167,7 @@
     hdMaster = !hdOn ? (atlasZoom >= 2 ? 2 : 1) : ((atlasZoom >= 2 || zoomNow * dpr >= at) ? 2 : 1);
     hdChunkWant = (hdOn && hdMaster === 2 && !hdFallbackChunks && !sp.hdFallback) ? 2 : 1;
     if (hdChunkWant !== hrWant || hdMaster !== hrMaster || zoomNow !== hrZoom || dpr !== hrDpr) { hrWant = hdChunkWant; hrMaster = hdMaster; hrZoom = zoomNow; hrDpr = dpr; capEpoch++; visEpoch++; }   // H7c: the HD target, the zoom or the dpr moved (this runs every frame: only a change counts): a chunk that did not fit may now
-    hdMasterHalf = hdOn ? M.hdMasterOf(zoomNow * FB_SCALE, dpr) : 1;   // H4: the football layer draws its sprites at half the zoom (FB_SCALE), so its HD families are fetched at the master that lands 1:1 at THAT scale (zoom 2 / dpr 1 → master 1 crisp; zoom 2 / dpr 2 → master 2)
+    hdMasterHalf = hdOn ? M.hdMasterOf(zoomNow * FB_SCALE, dpr) : 1;   // H4: the football layer's HD families are fetched at the master that lands 1:1 at ITS scale (FB_SCALE; 1 since the movement and scale pass, so this is the camera's own master)
   }
   M.hdMasterOf = function (z, d) { const az = masterOf(z); return (az >= 2 || fin(z, 1) * fin(d, 1) >= ((S() && S().hdCaps) ? S().hdCaps().masterAt : 1.5)) ? 2 : 1; };
   /** clamp x,y into the world extents ± cameraMargin/zoom; repairs non-finite numbers */
@@ -237,7 +238,17 @@
     const phase = fin(ci.phase, SKY.DAY);
     const eff = fin(ci.effective, 1);
     if ((phase === SKY.DUSK || phase === SKY.NIGHT) && eff > 0 && !b.blackout && !ci.blackout && built >= 1 && !b.ruin) v |= SPR.NIGHT;
-    v |= (clamp(fin(b.tier, 0) | 0, 0, 3) << SPR.TIER_SHIFT);
+    // movement and scale pass: a tier with its own, larger footprint is drawn at that tier from the day the work starts (b.data.growTier, in scaffolding);
+    // a building standing on less ground than its row or tier has now (an older save) is drawn at the size it has (SPR.COMPACT)
+    const gt = (b.data && b.data.growTier > fin(b.tier, 0)) ? b.data.growTier | 0 : 0;
+    if (gt && !(v & SPR.RUIN)) v |= SPR.SCAFFOLD;
+    v |= (clamp(Math.max(fin(b.tier, 0) | 0, gt), 0, 3) << SPR.TIER_SHIFT);
+    { const row = (BSU.data && BSU.data.catalog) ? BSU.data.catalog[b.type] : null;
+      if (row && (row.compact || (row.tiers && row.tiers.length)) && Number.isFinite(b.w) && Number.isFinite(b.h)) {
+        let fw = row.w, fh = row.h; const tn = Math.max(fin(b.tier, 0) | 0, gt);
+        for (let k = 0; k < Math.min(row.tiers.length, tn); k++) { const tk = row.tiers[k]; if (tk && tk.w > 0 && tk.h > 0) { fw = tk.w; fh = tk.h; } }
+        if (b.w * b.h < fw * fh) v |= SPR.COMPACT;
+      } }
     const bu = (b.data && Number.isFinite(b.data.boardedUntil)) ? b.data.boardedUntil : fin(b.boardedUntil, -1);
     if (bu >= 0 && bu >= fin(ci.day, 0)) v |= SPR.BOARDED;
     if (ci.frontLeft === true && SPR.FRONT_L) v |= SPR.FRONT_L;   // the door, walk and lamps face the SW edge (a path lies only there)
@@ -246,7 +257,13 @@
   /** the animation frame that goes with variantOf (scaffold stage, night window pattern, sway/topple, barrier, parking) */
   M.frameOf = function (b, v, ci) {
     ci = ci || {};
-    if (v & SPR.SCAFFOLD) return clamp(Math.floor(fin(b.built, 0) * 3), 0, 2);
+    if (v & SPR.SCAFFOLD) {
+      if (b.data && b.data.growTier > fin(b.tier, 0) && fin(b.upgradeDoneDay, -1) >= 0 && fin(b.built, 0) >= 1) {   // a tier's larger site under construction: the stage follows the days of the upgrade
+        const row = (BSU.data && BSU.data.catalog) ? BSU.data.catalog[b.type] : null, t = row && row.tiers ? row.tiers[(b.data.growTier | 0) - 1] : null, n = Math.max(1, fin(t && t.buildDays, 6));
+        return clamp(Math.floor((1 - (b.upgradeDoneDay - fin(ci.day, 0)) / n) * 3), 0, 2);
+      }
+      return clamp(Math.floor(fin(b.built, 0) * 3), 0, 2);
+    }
     if (b.type === 'water_tower') {
       if (ci.toppleIds && ci.toppleIds.indexOf(b.id) >= 0 && fin(b.hp, 1) < 1) return 3;
       if (fin(ci.wind, 0) >= 0.6) return 1 + ((frameNo >> 3) & 1);
@@ -722,13 +739,24 @@
         water[i] = fin(elev[i], 0); deck[i] = deck[j]; count++;
       }
     }
+    // movement and scale pass (S2): a road on a marsh tile stands on pilings. It is a deck like the bridge's bank tiles above (which it now includes:
+    // pile[i] = 1 for every one of them, so they are drawn as pilings too): level, at the road bridge's height over the normal stage, so a causeway
+    // meets a bridge flush and has no step of its own across the marsh's lumps; drawDeckAt gives it slim piles and a guard rail in place of piers and a truss
+    const pile = new Uint8Array(N); let ref = NaN;
+    for (let i = 0; i < N; i++) {
+      if (surf[i] !== SURF.ROAD || t.type[i] !== T.MARSH || (fl[i] & FLAG.DRAINED) || wetOf(t, i)) continue;
+      pile[i] = 1;
+      if (deck[i] === deck[i]) continue;
+      if (ref !== ref) ref = stageRefOf(state);
+      water[i] = fin(elev[i], 0); deck[i] = Math.max(ref + DECK_KIND_FT[SURF.ROAD], water[i] + 1.5); count++;
+    }
     const archFt = fin(PR.deckArchFt, 1), archMax = fin(PR.deckArchMaxSpan, 6) | 0;
     for (let p = 0; p < polys.length; p++) {
       const P = polys[p]; if (P.stub || P.closed || P.kind !== SURF.BRIDGE || P.tiles.length < 2 || P.tiles.length > archMax) continue;
       const m = P.tiles.length;
       for (let k = 0; k < m; k++) { const i = P.tiles[k]; if (deck[i] === deck[i]) deck[i] += archFt * Math.sin(Math.PI * (k + 0.5) / m); }
     }
-    return { deck: deck, water: water, count: count };
+    return { deck: deck, water: water, count: count, pile: pile };
   }
   /** a dead end beside a different walkable kind (path ↔ boardwalk ↔ bridge) runs on to the shared edge, so the two meet with no gap;
    *  P.ext[end] = {i: our tile, j: the neighbour} for the kind-change step records */
@@ -818,7 +846,7 @@
       }
       void m;
     }
-    return { polys: polys, buckets: buckets, steps: steps, state: state, deck: deck, water: dk.water, deckCount: dk.count, lamps: lamps, lampAt: lampAt, stageRef: stageRefOf(state) };
+    return { polys: polys, buckets: buckets, steps: steps, state: state, deck: deck, water: dk.water, pile: dk.pile, deckCount: dk.count, lamps: lamps, lampAt: lampAt, stageRef: stageRefOf(state) };
   }
   /** the normal stage at the bayou's middle: when the season moves it, the decks (and their steps) follow on the next bake */
   function stageRefOf(state) {
@@ -959,30 +987,46 @@
   }
   /** stilts (boardwalk: 2-px cypress posts every ≈ 0.25 tile on the viewer-side edge) or piers (road / bridge: 4-px concrete columns
    *  every ≈ 2 tiles under both edges) from the deck down to botEp, with a waterline mark where they enter the water */
-  function deckStilts(g, C, ch, cv, list, kind, deckEp, waterEp, botEp, wetAt) {
+  function deckStilts(g, C, ch, cv, list, kind, deckEp, waterEp, botEp, wetAt, piled) {
     tfIdent(g);
-    const pier = kind !== SURF.BOARDWALK, off = CURVE_W[kind] * 0.5 + (pier ? -0.03 : 0.03);
+    const pier = kind !== SURF.BOARDWALK && !piled, off = CURVE_W[kind] * 0.5 + (pier ? -0.03 : piled ? -0.05 : 0.03);
     for (let r = 0; r < list.length; r++) {
       const rg = list[r], P = cv.polys[rg.p]; if (P.stub || P.kind !== kind) continue;
       const pts = P.pts, np = pts.length >> 1;
       for (let k = rg.a; k <= rg.b + 1; k++) {
         const j = P.closed ? k % np : k;
-        if (pier ? (j % 16 !== 4) : (j & 1)) continue;
+        if (pier ? (j % 16 !== 4) : piled ? (j % 4 !== 2) : (j & 1)) continue;   // S2: a pile bent every half tile under a road on pilings
         const nrm = normalAt(pts, np, P.closed, j);
         for (let s = -1; s <= 1; s += 2) {
-          if (!pier && (nrm[0] + nrm[1]) * s < 0) continue;
+          if (!pier && !piled && (nrm[0] + nrm[1]) * s < 0) continue;
           const x = pts[2 * j] + nrm[0] * off * s, y = pts[2 * j + 1] + nrm[1] * off * s;
           if (!wetAt(x, y)) continue;
           const sx = Math.round((x - y) * 32 - ch.ox), top = Math.round((x + y) * 16 - deckEp - ch.oy), wl = Math.round((x + y) * 16 - waterEp - ch.oy), bot = Math.round((x + y) * 16 - botEp - ch.oy);
           if (pier) { g.fillStyle = C.pier; g.fillRect(sx - 2, top, 4, bot - top + 1); g.fillStyle = C.pierDark; g.fillRect(sx + 1, top, 1, bot - top + 1); g.fillStyle = C.waterline; g.fillRect(sx - 3, wl, 6, 1); drawCalls += 3; }
+          else if (piled) { g.fillStyle = C.pier; g.fillRect(sx - 1, top, 2, bot - top + 1); g.fillStyle = C.pierDark; g.fillRect(sx, top, 1, bot - top + 1); g.fillStyle = C.postShadow; g.fillRect(sx - 2, wl, 4, 1); drawCalls += 3; }   // a slim concrete pile, its foot in the marsh
           else { g.fillStyle = C.post; g.fillRect(sx - 1, top, 2, bot - top + 1); g.fillStyle = C.postShadow; g.fillRect(sx - 2, wl, 4, 1); drawCalls += 2; }
         }
       }
     }
   }
   /** rails along both deck edges: a low cypress rail on a boardwalk; purple truss rails with gold caps on a road bridge / Pedestrian Bridge */
-  function deckRails(g, C, ch, cv, list, kind, deckEp) {
-    const wood = kind === SURF.BOARDWALK, h = wood ? 5 : 8, off = CURVE_W[kind] * 0.5 - 0.04;
+  function deckRails(g, C, ch, cv, list, kind, deckEp, piled) {
+    const wood = kind === SURF.BOARDWALK, h = wood ? 5 : piled ? 4 : 8, off = CURVE_W[kind] * 0.5 - 0.04;
+    if (piled) {   // S2: a road on pilings carries a low steel guard rail (posts and one rail), not the bridge's purple truss
+      tfIdent(g);
+      for (let r = 0; r < list.length; r++) {
+        const rg = list[r], P = cv.polys[rg.p]; if (P.stub || P.kind !== kind) continue;
+        const pts = P.pts, np = pts.length >> 1;
+        for (let k = rg.a; k <= rg.b + 1; k++) {
+          const j = P.closed ? k % np : k; if (j & 3) continue;
+          const nrm = normalAt(pts, np, P.closed, j);
+          for (let s = -1; s <= 1; s += 2) { const x = pts[2 * j] + nrm[0] * off * s, y = pts[2 * j + 1] + nrm[1] * off * s; g.fillStyle = C.steelDark; g.fillRect(Math.round((x - y) * 32 - ch.ox), Math.round((x + y) * 16 - deckEp - ch.oy) - h, 1, h); drawCalls++; }
+        }
+      }
+      groundTransform(g, ch, deckEp + h); g.lineJoin = 'round'; g.lineCap = 'butt'; g.setLineDash(EMPTY_DASH); g.lineWidth = 0.05;
+      for (let s = -1; s <= 1; s += 2) { if (!buildPath(g, cv, list, false, kind, s * off)) continue; g.strokeStyle = s < 0 ? C.concrete : C.kerb; g.stroke(); drawCalls++; }
+      return;
+    }
     tfIdent(g);
     for (let r = 0; r < list.length; r++) {
       const rg = list[r], P = cv.polys[rg.p]; if (P.stub || P.kind !== kind) continue;
@@ -1027,10 +1071,15 @@
       for (let pass = 0; pass < 2; pass++) if (buildPath(g, cv, list, pass === 0, sf, 0)) { g.lineWidth = (pass ? w : STUB_W) + 0.08; g.strokeStyle = C.shadow; g.stroke(); drawCalls++; }
       g.restore();
       g.save(); clipHex(g, ch, tx, ty, deckEp, full ? bedEp : waterEp, DECK_UP, 2);
-      deckStilts(g, C, ch, cv, list, sf, deckEp, waterEp, full ? Math.min(bedEp, waterEp) : waterEp, wetAt);
+      const piled = sf === SURF.ROAD && !!(cv.pile && cv.pile[i]);   // movement and scale pass (S2): a road on pilings over the marsh
+      deckStilts(g, C, ch, cv, list, sf, deckEp, waterEp, full ? Math.min(bedEp, waterEp) : waterEp, wetAt, piled);
+      if (piled) {   // the slab's edge: a dark band 3 px under the deck, so the road reads as a deck on piles and not as paint on the marsh
+        groundTransform(g, ch, deckEp - 3); g.lineJoin = 'round'; g.lineCap = 'butt'; g.setLineDash(EMPTY_DASH);
+        if (buildPath(g, cv, list, false, sf, 0)) { g.lineWidth = w + 0.1; g.strokeStyle = C.pierDark; g.stroke(); drawCalls++; }
+      }
       groundTransform(g, ch, deckEp);
       for (let pass = 0; pass < 2; pass++) strokeKind(g, C, cv, list, sf, pass === 0, hash(tx, ty));
-      deckRails(g, C, ch, cv, list, sf, deckEp);
+      deckRails(g, C, ch, cv, list, sf, deckEp, piled);
       const L = cv.lampAt.get(i); if (L) deckLamp(g, C, ch, L, sf, deckEp);
       g.restore();
     }
@@ -1410,6 +1459,14 @@
   M.flashTiles = function (tiles, ms) { if (!Number.isFinite(ms)) { rerr('flashTiles', new Error('non-finite ms')); return; } if (!Array.isArray(tiles)) return; flashes.push({ tiles: tiles.slice(), until: nowMs() + Math.max(0, ms) }); };
   /** clear every Show-me flash */
   M.clearFlashes = function () { flashes.length = 0; };
+  /** movement and scale pass (S13, S16): the site a building would grow onto, shown on the map while its card offers the upgrade or the rebuild: `tiles` in
+   *  gold, `blocked` (what is in the way) in red, for `ms` (the card renews it at its own refresh rate; null clears it). Draws only: the camera never moves. */
+  M.siteOutline = function (tiles, blocked, ms) {
+    if (!Array.isArray(tiles) || !tiles.length) { siteSpec = null; return; }
+    const bad = Array.isArray(blocked) ? blocked.slice(0, 256) : [], isBad = new Set(bad);
+    siteSpec = { tiles: tiles.filter(function (i) { return !isBad.has(i); }).slice(0, 1024), bad: bad, until: nowMs() + Math.max(0, fin(ms, 900)) };
+  };
+  Object.defineProperty(M, 'siteSpec', { get: function () { return siteSpec && siteSpec.until > nowMs() ? siteSpec : null; }, enumerable: true, configurable: true });
   /** store the placement ghost spec (drawn in the overlays pass); null clears */
   M.ghost = function (spec) { ghostSpec = spec || null; };
   /** switch the overlay (writes state.ui.overlay; the fade is the overlays pass's) */
@@ -1866,6 +1923,7 @@
   /** advance one habitat's Roux by dt seconds; `nv` students at the glass, `ymean` their mean local Y; returns the state object */
   function hbStep(st, b, nv, ymean, dt) {
     const H = BSU.sprites.HABITAT, R = H.ROUX;
+    if (typeof BSU.sprites.habitatScale === 'function') dt /= BSU.sprites.habitatScale(b.w, b.h);   // movement and scale pass: local units are larger on the Grand Habitat's site, his stride is not
     if (st.glassHold > 0) st.glassHold -= dt;
     if (st.mode === 'WALK') {
       const dx = st.tx - st.x, dy = st.ty - st.y, d = Math.sqrt(dx * dx + dy * dy), inWater = BSU.sprites.habitatPool(st.x, st.y) > 0.04, sp = (inWater ? HB_SWIM_SPEED : HB_SPEED) * dt;
@@ -1912,22 +1970,25 @@
     for (let q = 0; q < hbDraw.length; q += 3) {
       const b = hbDraw[q], v = hbDraw[q + 1] | 0, fl = (v & SPR.FRONT_L) !== 0;
       const ax = clamp((b.tx | 0) + (b.w | 0) - 1, 0, W - 1), ay = clamp((b.ty | 0) + (b.h | 0) - 1, 0, HGT - 1), el = fin(state.tiles.elev[ay * W + ax], 0);
-      if (H && typeof sp.rouxFrame === 'function' && typeof sp.habitatWorld === 'function' && !loose && !b.flooded) {
+      const K = typeof sp.habitatScale === 'function' ? sp.habitatScale(b.w, b.h) : 1;   // movement and scale pass (S13): local exhibit units × K = tiles (5 / 3 on the Grand Habitat's site)
+      const growing = !!(b.data && b.data.growTier > fin(b.tier, 0));   // the larger exhibit is a building site: Roux is boarded elsewhere, and there is no glass yet
+      if (H && typeof sp.rouxFrame === 'function' && typeof sp.habitatWorld === 'function' && !loose && !b.flooded && !growing) {
         let st = hbRoux.get(b.id);
         if (!st) { st = { x: H.NAP[0], y: H.NAP[1], tx: H.NAP[0], ty: H.NAP[1], mode: 'LIE', goal: '', t: 6 + (hash((b.id | 0) + 1, 3) % 100) / 10, n: hash((b.id | 0) + 1, 71) % 1000, fx: 1, fy: 0.3, glass: false, glassHold: 0, swimTo: null, via: null }; hbRoux.set(b.id, st); }
         // students standing at the glass (world → local: the same transpose the painter uses)
         let nv = 0, ym = 0;
-        if (AG && typeof AG.habitatViewers === 'function') { const vw = AG.habitatViewers(state, b.id); if (vw && vw.n > 0) for (let k = 0; k < vw.n; k++) { const lx = fl ? vw.y[k] - b.ty : vw.x[k] - b.tx, ly = fl ? vw.x[k] - b.tx : vw.y[k] - b.ty; if (lx < 3.0 && lx >= 2.0) { nv++; ym += ly; } } }
+        if (AG && typeof AG.habitatViewers === 'function') { const vw = AG.habitatViewers(state, b.id); if (vw && vw.n > 0) for (let k = 0; k < vw.n; k++) { const lx = (fl ? vw.y[k] - b.ty : vw.x[k] - b.tx) / K, ly = (fl ? vw.x[k] - b.tx : vw.y[k] - b.ty) / K; if (lx < 3.0 && lx >= 2.0) { nv++; ym += ly; } } }
         hbStep(st, b, nv, nv ? ym / nv : 1.5, dt);
-        const w = sp.habitatWorld(b.tx, b.ty, fl, st.x, st.y), fw = fl ? [st.fy, st.fx] : [st.fx, st.fy];
+        const w = sp.habitatWorld(b.tx, b.ty, fl, st.x * K, st.y * K), fw = fl ? [st.fy, st.fx] : [st.fx, st.fy];
         const pf = (st.mode === 'WALK') ? 'PACE' : (st.mode === 'LIE' ? 'LIE' : ((st.mode === 'YAWN' || (st.glass && ((frameNo + (hash(b.id | 0, 13) % 400)) % 420) < 90)) ? 'YAWN' : 'IDLE'));   // at the glass he greets the crowd with a yawn every seven seconds
         const r = { tx: w[0], ty: w[1], px: w[0] - fw[0] * 0.06, py: w[1] - fw[1] * 0.06, dir: 1, state: pf };
         const swimming = typeof sp.habitatPool === 'function' && sp.habitatPool(st.x, st.y) > 0.04;
-        if (swimming) { const rp = push('ripple', ax, ay, el - 0.5, 2.5, drawRipple); rp.d = hash(b.id | 0, 5) & 31; const sx0 = rp.ax, sy0 = rp.ay; rp.ax = w[0] - 0.5; rp.ay = w[1] - 0.5; moverScreen(rp); rp.ax = sx0; rp.ay = sy0; }
+        if (swimming) { const rp = push('ripple', ax, ay, el - 0.5 * K, 2.5, drawRipple); rp.d = hash(b.id | 0, 5) & 31; const sx0 = rp.ax, sy0 = rp.ay; rp.ax = w[0] - 0.5; rp.ay = w[1] - 0.5; moverScreen(rp); rp.ax = sx0; rp.ay = sy0; }
         const e = push('roux', ax, ay, el, 3, swimming ? drawRouxSwim : drawSprite);   // the floor lies 3 px (half a foot) below the plaza
         e.ref = getRefE('roux', 0, sp.rouxFrame(r, frameNo)); e.id = 'roux'; e.variant = 0;
-        const sax = e.ax, say = e.ay, sel = e.elev; e.ax = w[0] - 0.5; e.ay = w[1] - 0.5; e.elev = el - 0.5; moverScreen(e); e.ax = sax; e.ay = say; e.elev = sel;
+        const sax = e.ax, say = e.ay, sel = e.elev; e.ax = w[0] - 0.5; e.ay = w[1] - 0.5; e.elev = el - 0.5 * K; moverScreen(e); e.ax = sax; e.ay = say; e.elev = sel;
       }
+      if (growing) continue;
       const o = push('habfront', ax, ay, el, 4, drawSprite);   // the foreground (near wall, viewing wall, glass) over Roux
       o.ref = getRef('habfront', v, 0); o.id = 'habfront'; o.variant = v; tileScreen(o);
     }
@@ -2233,11 +2294,22 @@
   // (depth inside the footprint) so it sorts right after the bowl and never under the turf.
   // Nothing is drawn or allocated without a live game or an idle drill.
   // ---------------------------------------------------------------------------
-  // Field entities are drawn from the 1x atlas at HALF the camera zoom (18x24 px at 2x): the field is only
-  // ~4 tiles long for 120 yd, so a full-size figure would be 8 yd wide and the formation a blob. No fractional
-  // zoom exists, and at 1x even half-size players are an ant farm, so every venue is framed at 2x (the whole
-  // Stadium bowl fits 1280x800 at 2x). M.fbEnabled = false hides the layer and freezes its camera (perf A/B).
-  const FB_YD_U = 120, FB_YD_V = 53.3, FB_ZOOM = { practice_field: 2, stadium: 2 }, FB_SCALE = 0.5;
+  // Every venue is framed at 2x (the whole Stadium bowl fits 1280x800 at 2x). M.fbEnabled = false hides the layer and freezes its camera (perf A/B).
+  // movement and scale pass (S16): FB_SCALE is 1. A player, an official, a cheerleader, a band member and a fan in the stands are drawn at the size of a
+  // walking student at every zoom (they were half that). The field is still only a few tiles long, so the FORMATION is spread for the eye instead (fbSpread):
+  // positions fan out across the width and step back from the line of scrimmage, in a smooth map that keeps every player's order and every sideline.
+  const FB_YD_U = 120, FB_YD_V = 53.3, FB_ZOOM = { practice_field: 2, stadium: 2 }, FB_SCALE = 1;
+  const FB_SPREAD = { half: 25, kv: 3.2, back: 5, soft: 1.2 };   // across: ±half yd reach, ×kv at the middle; along: `back` yd more off the line, eased over `soft` yd
+  const FB_TANH_KV = Math.tanh(FB_SPREAD.kv);
+  /** field yards (u along, y across from the middle) → where the figure is drawn, into fbSp; `los` = the line the teams face each other over */
+  const fbSp = { u: 0, y: 0 };
+  function fbSpread(u, y, los) {
+    const d = u - los;
+    fbSp.u = clamp(los + d + FB_SPREAD.back * Math.tanh(d / FB_SPREAD.soft), -9.5, 109.5);
+    fbSp.y = FB_SPREAD.half * Math.tanh(FB_SPREAD.kv * y / FB_SPREAD.half) / FB_TANH_KV;
+    return fbSp;
+  }
+  M.fbSpread = function (u, y, los) { const r = fbSpread(fin(u, 0), fin(y, 0), fin(los, 50)); return { u: r.u, y: r.y }; };
   M.fbEnabled = true;
   const FB = {                                   // render-local football state (never saved)
     live: null, drill: null, venue: null, game: null, tickSeen: -1, n: 0, playT0: -2, huddleAt: -1,
@@ -2254,7 +2326,10 @@
     // campus life pass (N8): the quad is in FIELD space (X along the field's length). A rotated venue (its footprint longer in Y: T) is the same field
     // transposed: fieldToTile and fbScreen swap X and Y, as the painters mirror the sprite. The yard lines, the players and the crowd follow the rotation
     const T = fin(b.h, 1) > fin(b.w, 1), fw = Math.max(1, fin(T ? b.h : b.w, 1)), fh = Math.max(1, fin(T ? b.w : b.h, 1));
-    if (b.type === 'practice_field') return { x0: 0.6, y0: 0.3, x1: fw - 0.6, y1: fh - 0.3, fw: fw, fh: fh, T: T };
+    if (b.type === 'practice_field') {   // movement and scale pass: the painters' own layout (sprites.practiceGeom: the 4 × 3 field of an older save keeps its rect)
+      const sp = mod('sprites'), PG = sp && typeof sp.practiceGeom === 'function' ? sp.practiceGeom(fw, fh) : { x0: 0.6, y0: 0.3, x1: fw - 0.6, y1: fh - 0.3, rows: null };
+      return { x0: PG.x0, y0: PG.y0, x1: PG.x1, y1: PG.y1, fw: fw, fh: fh, T: T, rows: PG.rows, big: !!PG.big };
+    }
     if (b.type === 'stadium') return { x0: 1, y0: 1, x1: fw - 1, y1: fh - 1, fw: fw, fh: fh, T: T };
     return null;
   };
@@ -2286,7 +2361,7 @@
     return pick;
   };
   /** test/debug view of the football layer: what the last frame drew */
-  M.fbInfo = function () { return { drawn: FB.drawn, players: FB.players, fans: FB.fans, active: !!FB.live, drill: !!FB.drill, venue: FB.venue ? FB.venue.id : -1, minX: FB.minX, maxX: FB.maxX, minY: FB.minY, maxY: FB.maxY, camera: FB.cam.active, crowdUp: FB.crowdUp, letterbox: FB.lb, cut: FB.cut, camU: FB.camU, camV: FB.camV, wide: FB.cam.wide, zoom: zoomNow }; };
+  M.fbInfo = function () { return { drawn: FB.drawn, players: FB.players, fans: FB.fans, active: !!FB.live, drill: !!FB.drill, venue: FB.venue ? FB.venue.id : -1, minX: FB.minX, maxX: FB.maxX, minY: FB.minY, maxY: FB.maxY, camera: FB.cam.active, crowdUp: FB.crowdUp, letterbox: FB.lb, cut: FB.cut, camU: FB.camU, camV: FB.camV, wide: FB.cam.wide, zoom: zoomNow, scale: FB_SCALE }; };   // (scale: what the people of the football layer are drawn at against a walking student: 1 since the movement and scale pass)
   /** game events forwarded by render_fx (score / play / kickoff / halftime / final) → crowd reactions */
   M.fbNotify = function (kind, p) {
     p = p || {};
@@ -2404,7 +2479,7 @@
     }
     g.restore();
   }
-  function drawFbBall(e, g) { if (!e.ref) return; blit(g, e.ref, e.sx, e.sy, zoomNow * 0.65 / (e.ref.zoom || 1)); }
+  function drawFbBall(e, g) { if (!e.ref) return; blit(g, e.ref, e.sx, e.sy, zoomNow / (e.ref.zoom || 1)); }
   // -- the crowd: the shader backdrop (render_fx's R.crowd) under fan sprites on the visible stand treads --
   const FB_ROWS1 = [[0, 0.8875, 3], [2, 0.4375, 8.5]];                                  // tier I far bleachers: [tread, Y, lift]
   /** stadium scale pass: the painted structure of a stadium (sprites_buildings.stadiumGeom): stands, fan rows, shader clip, rims, masts; null before the painter loads */
@@ -2424,12 +2499,13 @@
     const z = zoomNow;
     // 1. the shader (render_fx) on the bowl rect (stadium) or the bleachers decal (Bayou Field)
     if (typeof M.crowd === 'function') {
-      let rect = null;
+      let rect = null, pgClip = false;
       if (b.type === 'stadium') {
         const cat = (BSU.data && BSU.data.catalog) || {}; let box = null;
         try { box = typeof sp.buildingBox === 'function' ? sp.buildingBox(cat[b.type], (clamp(b.tier | 0, 0, 3) << SPR.TIER_SHIFT) >>> 0, z, b.rot) : null; } catch (err) { box = null; }
         const br = box && box.bowlRect; if (br) { const bs = z / (box.zoom || 1); rect = { x: e.sx + br.x * bs, y: e.sy + br.y * bs, w: br.w * bs, h: br.h * bs }; }
-      } else { fbScreen(G, G.q.fw / 2, 0.45, 0); rect = { x: fbScr.x - 24 * z, y: fbScr.y - 10 * z, w: 48 * z, h: 9 * z }; }
+      } else if (G.q.big) { fbScreen(G, G.q.fw / 2, 0.45, 8); rect = { x: fbScr.x - 54 * z, y: fbScr.y - 30 * z, w: 108 * z, h: 60 * z }; pgClip = true; }
+      else { fbScreen(G, G.q.fw / 2, 0.45, 0); rect = { x: fbScr.x - 24 * z, y: fbScr.y - 10 * z, w: 48 * z, h: 9 * z }; }
       if (rect) {
         g.save(); let full = false;
         const SG = b.type === 'stadium' ? fbStadiumGeom(b) : null;
@@ -2437,6 +2513,9 @@
           g.beginPath(); let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
           for (let s = 0; s < SG.clip.length; s++) { const pts = SG.clip[s]; for (let k = 0; k < 4; k++) { fbScreen(G, pts[k][0], pts[k][1], pts[k][2]); if (k === 0) g.moveTo(fbScr.x, fbScr.y); else g.lineTo(fbScr.x, fbScr.y); if (fbScr.x < bx0) bx0 = fbScr.x; if (fbScr.x > bx1) bx1 = fbScr.x; if (fbScr.y < by0) by0 = fbScr.y; if (fbScr.y > by1) by1 = fbScr.y; } g.closePath(); }
           g.clip(); if (bx1 > bx0 && by1 > by0) { rect = { x: bx0, y: by0, w: bx1 - bx0, h: by1 - by0 }; full = true; }   // the sheet covers the box round every painted stand
+        } else if (pgClip && G.q.rows) {   // the full-size Bayou Field: the shader only on the stand's treads (the lifted quad from its front row to its back row)
+          const R = G.q.rows, f0 = R[R.length - 1], b0 = R[0], pts = [[b0[0], b0[2] - 0.1, b0[3] + 3], [b0[1], b0[2] - 0.1, b0[3] + 3], [f0[1], f0[2] + 0.1, f0[3]], [f0[0], f0[2] + 0.1, f0[3]]];
+          g.beginPath(); for (let k = 0; k < 4; k++) { fbScreen(G, pts[k][0], pts[k][1], pts[k][2]); if (k === 0) g.moveTo(fbScr.x, fbScr.y); else g.lineTo(fbScr.x, fbScr.y); } g.closePath(); g.clip();
         } else if (b.type === 'stadium') {   // the bowl ellipse covers the turf: keep the shader off the field quad
           g.beginPath(); g.rect(0, 0, vw, vh);
           const Q = G.q, pts = [[Q.x0, Q.y0], [Q.x1, Q.y0], [Q.x1, Q.y1], [Q.x0, Q.y1]];
@@ -2450,7 +2529,7 @@
     FB.crowdFrame = frameNo; M.fbCrowdFrame = frameNo;
     // 2. fans on the treads (1× cells: half size at 1×, full at 2×; none at 0.5×)
     if (z < 1 || typeof sp.fbFrame !== 'function') return;
-    const zs = z * FB_SCALE, step = 0.22;
+    const zs = z * FB_SCALE, step = 0.4;   // S16: full-size fans, 0.4 tiles of bench each (they were half-size at 0.22)
     const sweep = frameNo - FB.waveAt < 150 ? (frameNo - FB.waveAt) / 150 : -1;
     const cheer = frameNo - FB.scoreAt < 90, up = FB.crowdUp > 0, opp = e.d | 0;
     let seat = 0;
@@ -2483,7 +2562,8 @@
         for (let r = SR.far.length - 1; r >= 0; r--) { const w = SR.far[r]; row(r, SR.farX[0], w[1], fw - SR.farX[0], w[1], w[2], 1, 0, 0.6); }
         if (SR.end) for (let r = SR.end.length - 1; r >= 0; r--) { const w = SR.end[r]; row(10 + r, w[1], fh - 1, w[1], 1, w[2], 0, 0.75, 1); }
       }
-    } else row(0, fw / 2 - 0.72, 0.45, fw / 2 + 0.72, 0.45, 6, 1, 0, 1);
+    } else if (G.q.rows) { for (let r = 0; r < G.q.rows.length; r++) { const w = G.q.rows[r]; row(r, w[0], w[2], w[1], w[2], w[3], 1, 0, 1); } }   // sprites.practiceGeom: back to front
+    else row(0, fw / 2 - 0.72, 0.45, fw / 2 + 0.72, 0.45, 6, 1, 0, 1);
   }
   // -- players, ball, officials, sideline ------------------------------------------------------
   const FB_RUNNING = { carry: 1, block: 1, route: 1, cover: 1, rush: 1, pursue: 1, return: 1, dropback: 1 };
@@ -2531,6 +2611,7 @@
     const fdir = G.T ? function (a, c) { return sp.fbDir(c, a); } : function (a, c) { return sp.fbDir(a, c); };   // campus life pass (N8): a field-space heading → the sprite's facing (transposed on a rotated field)
     const faceLos = function (own) { return fdir((own ? dir : -dir) * G.kx, 0); };
     let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    const spreadLos = a ? fin(a.los, fin(lv.spot, 50)) : (lv ? fin(lv.spot, 50) : fin(dr.los, 50));
     for (let i = 0; i < n; i++) {
       const p = P[i];
       if (ph === 'halftime') break;
@@ -2565,9 +2646,10 @@
       const look = (p.team | 0) === 0 ? homeLook : awayLook;
       const variant = sp.fbVariant(look, p.pos, 0, carry ? 1 : 0);
       const id = 'fbplayer:' + pose;
-      const e = fbPush(G, 'fbplayer', id, variant, sp.fbFrame(id, face, f), x, FB_YD_V / 2 + y, 0, drawFbPlayer);
+      const sx = fbSpread(x, y, spreadLos);   // S16: full-size figures, the formation spread for the eye
+      const e = fbPush(G, 'fbplayer', id, variant, sp.fbFrame(id, face, f), sx.u, FB_YD_V / 2 + sx.y, 0, drawFbPlayer);
       e.a = i; FB.players++;
-      const X = G.q.x0 + (x + 10) * G.kx, Y = G.q.y0 + (FB_YD_V / 2 + y) * G.ky;
+      const X = G.q.x0 + (sx.u + 10) * G.kx, Y = G.q.y0 + (FB_YD_V / 2 + sx.y) * G.ky;
       if (X < minX) minX = X; if (X > maxX) maxX = X; if (Y < minY) minY = Y; if (Y > maxY) maxY = Y;
     }
     if (FB.players) { FB.minX = minX; FB.maxX = maxX; FB.minY = minY; FB.maxY = maxY; }
@@ -2581,7 +2663,8 @@
         bz = 4 * H * flight * (1 - flight) + (isKick && type !== 'punt' ? 14 * flight : 0);
         spin = (frameNo >> 1) & 3; axis = dir > 0 ? 7 : 1;
       } else if (loose) spin = 2;
-      const e = fbPush(G, 'fbball', 'fbball', axis, spin, bx, FB_YD_V / 2 + by, bz, drawFbBall); e.a = bz;
+      const sb = fbSpread(bx, by, spreadLos);
+      const e = fbPush(G, 'fbball', 'fbball', axis, spin, sb.u, FB_YD_V / 2 + sb.y, bz, drawFbBall); e.a = bz;
     }
     if (!lv) return;
     // the referee trails the ball; signals a score
@@ -2600,10 +2683,10 @@
       FB.crewU += (losU - FB.crewU) * 0.1; FB.gainU += (gain - FB.gainU) * 0.1;
       if (Math.abs(losU - FB.crewU) > 40) FB.crewU = losU; if (Math.abs(gain - FB.gainU) > 40) FB.gainU = gain;
       fbPush(G, 'fbcrew', 'fbdown', clamp(fin(lv.down, 1) | 0, 1, 4), 0, FB.crewU, 0.7, 0, drawFbSprite);
-      fbPush(G, 'fbcrew', 'fbcrew', 3, sp.fbFrame('fbcrew', 1, 0), FB.crewU - 1.1, 0.9, 0, drawFbSprite);
+      fbPush(G, 'fbcrew', 'fbcrew', 3, sp.fbFrame('fbcrew', 1, 0), FB.crewU - 3, 0.9, 0, drawFbSprite);
       if (FB.gainU >= 0 && FB.gainU <= 100) {
         fbPush(G, 'fbcrew', 'fbstick', 0, 0, FB.gainU, 0.7, 0, drawFbSprite);
-        fbPush(G, 'fbcrew', 'fbcrew', 12, sp.fbFrame('fbcrew', 1, 0), FB.gainU + 1.1, 0.9, 0, drawFbSprite);
+        fbPush(G, 'fbcrew', 'fbcrew', 12, sp.fbFrame('fbcrew', 1, 0), FB.gainU + 3, 0.9, 0, drawFbSprite);
       }
       const le = fbPush(G, 'fbline', null, 0, 0, losU, 0, 0, drawFbLines); le.b = G; le.a = losU; le.c = gain; le.d = (gain >= 0 && gain <= 100 && fin(lv.distance, 10) < 99) ? 1 : 0;
       le.key = sortKey(G.ax, G.ay, G.el, 0.5); keys[count - 1] = le.key;   // on the turf, under everyone
@@ -2612,16 +2695,16 @@
     const scored = frameNo - FB.scoreAt < 90, keyed = frameNo - FB.keyAt < 40;
     for (let k = 0; k < 6; k++) {
       const f = scored ? (((frameNo >> 3) + k) & 1 ? 3 : 0) : (ph === 'halftime' ? (((frameNo >> 3) + k) & 3) : (((frameNo >> 5) + k) & 3));
-      fbPush(G, 'fbcheer', 'fbcheer', (k % 6) | (((k + 1) & 7) << 3), sp.fbFrame('fbcheer', 1, f), 22 + 5 * k, 1.4, 0, drawFbSprite);
+      fbPush(G, 'fbcheer', 'fbcheer', (k % 6) | (((k + 1) & 7) << 3), sp.fbFrame('fbcheer', 1, f), 6 + 8 * k, 1.4, 0, drawFbSprite);   // (full-size figures: 8 yd apart along the home sideline, then the staff, then Roux)
     }
-    for (let k = 0; k < 3; k++) fbPush(G, 'fbstaff', 'fbstaff', k | ((k + 2) % 6) << 2 | ((k * 3) & 7) << 5, sp.fbFrame('fbstaff', 2, keyed || scored ? ((frameNo >> 3) + k) & 1 : 0), 58 + 3 * k, 1.6, 0, drawFbSprite);
+    for (let k = 0; k < 3; k++) fbPush(G, 'fbstaff', 'fbstaff', k | ((k + 2) % 6) << 2 | ((k * 3) & 7) << 5, sp.fbFrame('fbstaff', 2, keyed || scored ? ((frameNo >> 3) + k) & 1 : 0), 58 + 8 * k, 1.6, 0, drawFbSprite);
     const rouxF = scored ? 2 : ((frameNo % 240) < 50 ? 1 : 0);
-    fbPush(G, 'fbroux', 'fbroux', 0, sp.fbFrame('fbroux', 2, rouxF), 70, 1.7, 0, drawFbSprite);
+    fbPush(G, 'fbroux', 'fbroux', 0, sp.fbFrame('fbroux', 2, rouxF), 86, 1.7, 0, drawFbSprite);
     if (ph === 'halftime') {
       for (let k = 0; k < 24; k++) {
         const th = Math.PI * 2 * k / 24 + frameNo * 0.012;
-        const u = 50 + 22 * Math.sin(th), v = FB_YD_V / 2 + 13 * Math.sin(3 * th);
-        const bd = fdir(22 * Math.cos(th) * G.kx, 39 * Math.cos(3 * th) * G.ky);
+        const u = 50 + 40 * Math.sin(th), v = FB_YD_V / 2 + 19 * Math.sin(3 * th);
+        const bd = fdir(40 * Math.cos(th) * G.kx, 57 * Math.cos(3 * th) * G.ky);
         fbPush(G, 'fbband', 'fbband', (k % 3) | (((k * 5) % 6) << 2) | ((k & 7) << 5), sp.fbFrame('fbband', bd, ((frameNo >> 3) + k) & 1), u, v, 0, drawFbSprite);
       }
     }
@@ -2928,6 +3011,11 @@
           const p = M.tileToScreen((gs.sprite.tx | 0) + aw - 1, (gs.sprite.ty | 0) + ah - 1); g.globalAlpha = C.ghostSpriteAlpha; blit(g, ref, p.x, p.y, zsOf(ref));
         }
       }
+    }
+    // the site a building's card offers to grow onto (M.siteOutline)
+    if (siteSpec) {
+      if (siteSpec.until <= nowMs()) siteSpec = null;
+      else { ghostTiles(g, siteSpec.tiles, GOLD, C.ghostAlpha * 0.85, w, h); ghostTiles(g, siteSpec.bad, OV_COLORS.bad, Math.min(1, C.ghostAlpha * 1.2), w, h); }
     }
     // Show-me flashes
     if (flashes.length) {
@@ -3567,7 +3655,7 @@
     bind(state);
     tcFree(); for (let k = 0; k < NCH; k++) if (chunks[k]) dropChunk(chunks[k]); else { const o = chunkOrigin(k % CXN, (k / CXN) | 0); chunks[k] = { cx: k % CXN, cy: (k / CXN) | 0, ox: o.ox, oy: o.oy, canvas: null, ctx: null, dirty: 1, lastSeen: -1, vis: 0, master: 0, bytes: 0 }; }
     dirtyBits.fill(1); curvesDirty = true; curves = null;
-    flashes.length = 0; ghostSpec = null; gates.clear(); shakeUntil = 0; shakePx = 0; hitStopUntilMs = 0;
+    flashes.length = 0; siteSpec = null; ghostSpec = null; gates.clear(); shakeUntil = 0; shakePx = 0; hitStopUntilMs = 0;
     for (const k in M.squash) delete M.squash[k];
     perfRing.fill(0); perfI = 0; perfFilled = false; perfTripped = false;
     birdTiles = null; firstFrame = true; count = 0; list.length = 0; teeClear(); hbRoux.clear(); hbDraw.length = 0;

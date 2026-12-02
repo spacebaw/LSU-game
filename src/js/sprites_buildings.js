@@ -242,11 +242,30 @@
   const TIER_ROWS = new WeakMap();
   M.paintRow = function (row, variant) {
     const n = row && Array.isArray(row.tiers) && row.tiers.length ? tierOf(row, variant) : 0;
-    if (n <= 0) return row;
-    const t = row.tiers[n - 1];
-    if (!t || !t.paint) return row;
+    // movement and scale pass: the footprint a sprite is painted on. SPR.COMPACT = the row's old, smaller footprint (a saved building that has not been
+    // rebuilt at full size: row.compact, or the row's own w × h under a tier that has a larger one); otherwise the footprint of the tiers up to this one
+    // (data.tiers[k].w / h), else the row's own.
+    const compact = !!(row && (variant & SPR.COMPACT));
+    let w = row ? (row.baseW || row.w) : 1, h = row ? (row.baseH || row.h) : 1;   // (baseW / baseH: `row` is itself one of these clones, e.g. the row a painter was handed)
+    if (compact) { if (row.compact) { w = row.compact.w; h = row.compact.h; } }   // (a row with no `compact`: its own footprint, whatever the tier's)
+    else for (let k = 0; k < n; k++) { const tk = row.tiers[k]; if (tk && tk.w > 0 && tk.h > 0) { w = tk.w; h = tk.h; } }
+    const t = n > 0 ? row.tiers[n - 1] : null, sized = !!row && (w !== row.w || h !== row.h);
+    if (!sized && !(t && t.paint)) return row;
     let list = TIER_ROWS.get(row); if (!list) { list = []; TIER_ROWS.set(row, list); }
-    return list[n] || (list[n] = Object.assign({}, row, { paint: Object.assign({}, row.paint, t.paint), tierPaint: n }));
+    const slot = n * 2 + (compact ? 1 : 0);
+    return list[slot] || (list[slot] = Object.assign({}, row, { w: w, h: h, baseW: row.baseW || row.w, baseH: row.baseH || row.h, paint: (t && t.paint) ? Object.assign({}, row.paint, t.paint) : row.paint, tierPaint: n }));
+  };
+  /**
+   * movement and scale pass (S16): the layout of a Practice Field of fw × fh tiles (field space: X along its length), shared by both painters and by render's
+   * football layer: the playing rect, the Bayou Field stand (tier I) and the rows its fans sit on [X0, X1, Y, lift], back to front. The 4 × 3 field of an
+   * older save keeps the layout it was painted with; the full 6 × 4 field has its stand clear of the far sideline, three treads deep, for full-size fans.
+   */
+  M.practiceGeom = function (fw, fh) {
+    fw = Math.max(1, +fw || 1); fh = Math.max(1, +fh || 1);
+    const c = fw / 2;
+    if (fw * fh <= 12) return { big: false, x0: 0.6, y0: 0.3, x1: fw - 0.6, y1: fh - 0.3, stand: { x0: c - 0.75, x1: c + 0.75, y0: 0.2, y1: 0.7, h: 8, steps: 4 }, booth: [c, 0.26, 8], rows: [[c - 0.72, c + 0.72, 0.45, 6]] };
+    return { big: true, x0: 0.7, y0: 1.0, x1: fw - 0.7, y1: fh - 0.35, stand: { x0: c - 1.7, x1: c + 1.7, y0: 0.06, y1: 0.84, h: 13.5, steps: 3 }, booth: [c, 0.1, 13.5],
+      rows: [[c - 1.55, c + 1.55, 0.19, 10.5], [c - 1.55, c + 1.55, 0.45, 6], [c - 1.55, c + 1.55, 0.71, 1.5]] };
   };
   M.buildingBox = function (row, variant, zoom, rot) {
     variant = Number.isFinite(variant) ? Math.max(0, variant | 0) : 0;
@@ -265,7 +284,8 @@
     if (floors === 0 && roof !== 'bowl' && roof !== 'none' && !sp) roofH = 0;
     const lift = (variant & SPR.PILINGS) ? LIFT_PX : 0;
     const wallH = floors * FLOOR_PX;
-    const extraTop = sp === 'stadium' ? STAD_TOP[Math.max(0, Math.min(3, tier))] : (EXTRA_TOP[sp] || 0);
+    // (movement and scale pass: the habitat on its tier's larger site is the same exhibit drawn larger, so its headroom grows with it)
+    const extraTop = sp === 'stadium' ? STAD_TOP[Math.max(0, Math.min(3, tier))] : Math.ceil((EXTRA_TOP[sp] || 0) * (sp === 'tiger_habitat' ? Math.max(1, Math.min(fw0, fh0) / 3) : 1));
     const gw = (fw + fh) * 32, gh = (fw + fh) * 16;
     const w = gw + 2 * PAD, h = gh + wallH + roofH + lift + extraTop + 2 * PAD;
     const ox = -fw * 32 - PAD, oy = -((fw + fh - 1) * 16 + wallH + roofH + lift + extraTop) - PAD;
@@ -1668,10 +1688,13 @@
   M.habitatPool = habPool;
   let habBoxMemo = null;
   /** a point of the exhibit (local X, Y at height z px) as a 1× pixel offset from the building sprite's anchor — for the lights pass (render_fx lights the plaza lamps with it) */
-  M.habitatPoint = function (frontLeft, X, Y, z) {
+  M.habitatPoint = function (frontLeft, X, Y, z, K) {
     const g = habBoxMemo || (habBoxMemo = M.buildingBox(BSU.data.catalog.tiger_habitat, 0, 1, 0)), p = frontLeft ? fpPt(g, Y, X, z) : fpPt(g, X, Y, z);
-    return [p[0] - g.ax, p[1] - g.ay];
+    const k = K > 1 ? K : 1;   // movement and scale pass: on a larger site the exhibit is scaled about the footprint's bottom corner (16 px under the anchor)
+    return [(p[0] - g.ax) * k, (p[1] - g.ay - 16) * k + 16];
   };
+  /** the scale of the exhibit on a footprint of w × h tiles: 1 on the 3 × 3 site, 5 / 3 on the Grand Habitat's 5 × 5 (local HABITAT units × K = tiles) */
+  M.habitatScale = function (w, h) { const k = Math.min(+w || 3, +h || 3) / 3; return k > 1.001 ? k : 1; };
   let hbX = 0, hbY = 0;
   const toneAt = M.toneAt;
 
@@ -1680,9 +1703,10 @@
     const seed = g.seed | 0, FZ = HAB.FLOOR_Z, WZ = HAB.WALL_Z, front = layer === 1, fr = (frame | 0) & 3;
     const site = layer === 2 ? (((frame | 0) % 3) + 3) % 3 : -1;           // construction stage 0..2 (layer 2: over the graded-dirt site that drawGrounds painted), else -1
     const litX = T, litY = !T;                                              // which local face (+X, +Y) is the SW (lit) one
-    const pt = (lx, ly, z) => (T ? fpPt(g, ly, lx, z) : fpPt(g, lx, ly, z));
+    const K = M.habitatScale(g.fw, g.fh);                                   // movement and scale pass: the same layout stretched over the tier's larger site (the pen keeps its wall heights)
+    const pt = (lx, ly, z) => (T ? fpPt(g, ly * K, lx * K, z) : fpPt(g, lx * K, ly * K, z));
     const inv = (px, py, z) => {                                            // screen pixel on the plane z → local (X, Y) in hbX, hbY
-      const d = (px - g.ax) / 32 - (g.fh - g.fw), s = (py - g.ay - 16 + z + g.lift) / 16 + g.fw + g.fh, wx = (s + d) / 2, wy = (s - d) / 2;
+      const d = (px - g.ax) / 32 - (g.fh - g.fw), s = (py - g.ay - 16 + z + g.lift) / 16 + g.fw + g.fh, wx = (s + d) / 2 / K, wy = (s - d) / 2 / K;
       if (T) { hbX = wy; hbY = wx; } else { hbX = wx; hbY = wy; }
     };
     const region = (x0, y0, x1, y1, z, fn) => {                             // every pixel of the local rect on the plane z → fn(px, py, lx, ly)
@@ -2196,16 +2220,17 @@
       const fw = g.fw, fh = g.fh;
       // turf in half-tile stripes across the true footprint quad, a white boundary, goalposts at both ends
       for (let s = 0; s < fw * 2; s++) fpPoly(P, g, [[s / 2, 0], [(s + 1) / 2, 0], [(s + 1) / 2, fh], [s / 2, fh]], (s & 1) ? mix(TURF[2], TURF[1], 0.4) : TURF[2]);
-      const m = 0.3;
-      fpLine(P, g, [m, m], [fw - m, m], X.white); fpLine(P, g, [m, fh - m], [fw - m, fh - m], X.white); fpLine(P, g, [m, m], [m, fh - m], X.white); fpLine(P, g, [fw - m, m], [fw - m, fh - m], X.white);
-      fpLine(P, g, [fw / 2, m], [fw / 2, fh - m], shade(X.white, 0.9));
-      const n = fpPt(g, fw - 0.6, fh / 2, 0), w2 = fpPt(g, 0.6, fh / 2, 0);
+      const PG = M.practiceGeom(fw, fh), m = 0.3, my0 = PG.big ? PG.y0 : m, my1 = PG.big ? PG.y1 : fh - m, cy = (PG.y0 + PG.y1) / 2;   // (the 4 × 3 field keeps its old lines)
+      fpLine(P, g, [m, my0], [fw - m, my0], X.white); fpLine(P, g, [m, my1], [fw - m, my1], X.white); fpLine(P, g, [m, my0], [m, my1], X.white); fpLine(P, g, [fw - m, my0], [fw - m, my1], X.white);
+      fpLine(P, g, [fw / 2, my0], [fw / 2, my1], shade(X.white, 0.9));
+      const n = fpPt(g, fw - 0.6, PG.big ? cy : fh / 2, 0), w2 = fpPt(g, 0.6, PG.big ? cy : fh / 2, 0);
       decalAt(P, 'goalposts', w2[0] - 4, w2[1] - 20, 0, g.seed + 1);
       decalAt(P, 'goalposts', n[0] - 4, n[1] - 20, 0, g.seed);
       const b1 = fpPt(g, fw * 0.4, fh * 0.55, 0), b2 = fpPt(g, fw * 0.6, fh * 0.45, 0);
       P.rect(b1[0] - 2, b1[1] - 3, 4, 3, PAL.purple); P.rect(b2[0] - 2, b2[1] - 3, 4, 3, PAL.purple);
       if (g.tier >= 1) {
         const bp = fpPt(g, fw / 2, 0.45, 0);
+        if (PG.big) { decalAt(P, 'bleachers', bp[0] - 56, bp[1] - 30, 0, g.seed); decalAt(P, 'bleachers', bp[0] + 8, bp[1] + 2, 0, g.seed); }   // two lengths of bleachers along the far sideline
         decalAt(P, 'bleachers', bp[0] - 24, bp[1] - 14, 0, g.seed);
         P.text('BAYOU FIELD', bp[0] - 28, bp[1] - 24, PAL.gold);
       }
@@ -2792,7 +2817,7 @@
     g.paint = row.paint || {};
     g.seed = hash(strHash(row.id), (hash(strHash(row.id), v) ^ v) >>> 0);   // the building sprite's own seed, so the two layers match pixel for pixel
     g.tone = (v & SPR.DAMAGED) ? 0.8 : 1; g.frontLeft = !!(v & SPR.FRONT_L);
-    const y0 = Math.max(0, g.ay - 56);   // the foreground walls and glass lie on the two lower edges: drop the empty top of the canvas (≈ 45 % of the atlas memory of this layer)
+    const y0 = Math.max(0, g.ay - Math.ceil(56 * M.habitatScale(g.fw, g.fh)));   // the foreground walls and glass lie on the two lower edges: drop the empty top of the canvas (≈ 45 % of the atlas memory of this layer)
     begin(ctx, g.w, g.h - y0, spec.zoom);
     habitatPaint(ctx, offsetPen(tonePen(pen(ctx, g.zoom), g.tone), 0, -y0), g, row, v, 0, 1);
     return { w: g.w, h: g.h - y0, ox: g.ox, oy: g.oy + y0 };

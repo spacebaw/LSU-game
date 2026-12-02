@@ -495,6 +495,7 @@ try {
   const savedGators = s.gators.slice(); s.gators.length = 0;
   H.tick(2);
   // (a) a gator lounging on campus: no chip, no notification, no row, no fix; the inspect panel is a location
+  s.wildlife.sightingDay = s.calendar.day;   // (the one "spotted" line a season, wildlife.sighting, has been used: this block is about everything else. It used to hold only because an earlier visit in this run had used it; the movement and scale pass shifted the shared sim stream and that visit no longer happens)
   const g = BSU.wildlife.spawnGator(s, ci, 'Chippy'); g.tx = ci % 64 + 0.5; g.ty = ((ci / 64) | 0) + 0.5; g.state = 'LOUNGE'; g.lounge = 100000;
   const n0 = U.el.notifications.children.length;
   H.tick(12); U.update(s, 600); U.update(s, 600);

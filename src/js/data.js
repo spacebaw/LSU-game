@@ -103,7 +103,7 @@
   /** One plain line per row: what it does (the build menu's first line; GDD §11.2 "say it in one breath"). */
   const BLURB = {
     path: 'A gravel walkway. Every building needs one on its edge.',
-    road: 'A paved road for buses, parades and the Stadium; bridges 3 water tiles (wider: Road Bridge).',
+    road: 'A paved road for buses and parades; on pilings over marsh; bridges 3 water tiles (wider: Road Bridge).',
     road_bridge: 'A road on concrete piers across the bayou: up to 8 water tiles, Campus Road at both ends.',
     boardwalk: 'A raised walk over marsh and water that leaves the wetland alone.',
     bridge: 'A high pedestrian span over the bayou: six feet of clearance, passable through a Cat 3 surge.',
@@ -193,6 +193,48 @@
     parade: 'A drill lawn you drag out as a block: +3 happiness within 8, more beside an ROTC Armory.'
   };
 
+  // movement and scale pass (S6): what students do at each building, on the row as `visit` {how, to, max, w, when}. Columns here: how, the words after
+  // "Students come here to ", the most at once, the pull against other places, the hours (a key of WHEN: morning, midday, afternoon, evening weights).
+  const WHEN = { d: [1, 1, 1, 1], c: [2, 2, 1, 0.3], e: [0.4, 1, 1.5, 2.5], m: [0.6, 2, 1.5, 0.6], a: [0.6, 1, 2, 1.5], s: [1.5, 1, 1, 0.3] };
+  const SHIFT = 'on a maintenance shift', CLS = 'go to class', LOOKS = 'stop and look at ';
+  const VISIT = {
+    substation: ['shift', 'check the switchgear ' + SHIFT, 1, 0.5, 's'], water_tower: ['shift', 'read the gauges ' + SHIFT, 1, 0.5, 's'],
+    generator: ['shift', 'top up the fuel ' + SHIFT, 1, 0.4, 's'], wastewater: ['shift', 'take samples for a lab class, or work a plant shift', 2, 0.5, 's'],
+    pump: ['shift', 'keep the pumps running ' + SHIFT, 1, 0.5, 's'], abatement: ['shift', 'load the fogger on a work shift', 1, 0.4, 's'],
+    recycling: ['shift', 'drop off recycling, or work a sorting shift', 2, 0.6, 's'], cistern: ['look', 'read the level for a class project', 2, 0.4, 'm'],
+    pond: ['look', 'watch the turtles from the bank', 4, 0.6, 'a'], bat_house: ['look', 'watch the bats come out at dusk', 4, 0.5, 'e'],
+    wildlife_post: ['enter', 'report a gator, or ask the officer about one', 2, 0.5, 'd'], bus_depot: ['gather', 'wait for the bus', 8, 0.9, 'a'],
+    parking: ['gather', 'walk in from their cars', 5, 0.6, 'c'],
+    founders_hall: ['enter', CLS + ' and see the registrar', 30, 1.2, 'c'], lecture_hall: ['enter', CLS, 30, 1, 'c'], library: ['enter', 'study, late into the night', 30, 1, 'e'],
+    engineering: ['enter', CLS + ' and work in the labs', 30, 1, 'c'], coastal_institute: ['enter', CLS + ' and study the marsh', 24, 1, 'c'],
+    univ_college: ['enter', CLS + ' and meet an advisor', 24, 1, 'c'], online_center: ['enter', 'record lectures and sit proctored exams', 12, 1, 'c'],
+    business_college: ['enter', CLS, 30, 1, 'c'], education_college: ['enter', CLS, 24, 1, 'c'], masscomm_school: ['enter', CLS + ' and put out the paper', 24, 1, 'c'],
+    humanities_college: ['enter', CLS, 30, 1, 'c'], art_college: ['enter', CLS + ' and work in the studios', 24, 1, 'c'], music_college: ['enter', CLS + ' and practise', 24, 1, 'c'],
+    ag_college: ['enter', CLS, 30, 1, 'c'], science_college: ['enter', CLS + ' and work in the labs', 30, 1, 'c'], honors_college: ['enter', 'go to a seminar', 16, 1, 'c'],
+    grad_school: ['enter', 'teach, research and defend a thesis', 20, 1, 'c'], rotc_armory: ['enter', 'drill, and ' + CLS, 16, 1, 'c'], law_center: ['enter', CLS + ' and argue moot court', 24, 1, 'c'],
+    vet_school: ['enter', CLS + ' and work in the clinic', 24, 1, 'c'], computer_lab: ['enter', 'print, code and finish a paper', 12, 1, 'a'],
+    concert_hall: ['enter', 'hear a concert', 24, 1, 'e'], theatre: ['enter', 'see a play', 20, 1, 'e'], band_hall: ['enter', 'rehearse with the band', 16, 1, 'a'],
+    art_gallery: ['enter', 'walk through the exhibits', 10, 1, 'a'], nat_museum: ['enter', 'walk through the exhibits', 16, 1, 'a'],
+    vet_hospital: ['enter', 'work a clinic shift, or bring in a pet', 10, 0.9, 'd'], ag_greenhouses: ['enter', 'tend the plants for a lab', 8, 0.9, 'm'],
+    campus_store: ['enter', 'buy books and school colors', 12, 1, 'm'],
+    dorm: ['enter', 'live, sleep and see friends', 30, 0.6, 'e'], res_tower: ['enter', 'live, sleep and see friends', 30, 0.6, 'e'], greek_house: ['enter', 'live, and go to the house party', 20, 0.6, 'e'],
+    bunkhouse: ['enter', 'live, sleep and see friends', 30, 0.6, 'e'], suites: ['enter', 'live, sleep and see friends', 30, 0.6, 'e'],
+    dining_hall: ['enter', 'eat', 30, 0.6, 'm'], poboy: ['gather', "queue for a po'boy", 8, 0.6, 'm'],
+    practice_field: ['watch', 'watch practice from the sideline', 10, 1.2, 'a'], stadium: ['gather', 'meet at the gates, and fill the stands on game day', 12, 1, 'a'],
+    arena: ['enter', 'watch a game or shoot around', 24, 1, 'e'], golf_course: ['enter', 'play a round', 8, 0.9, 'a'],
+    union: ['enter', 'meet friends, eat and study', 30, 0.8, 'd'], rec_center: ['enter', 'work out', 24, 0.8, 'a'], health_center: ['enter', 'see a nurse', 8, 0.8, 'd'],
+    quad: ['rest', 'sit on the grass, study and throw a disc', 12, 0.8, 'a'], bell_tower: ['look', 'hear the bells and take a picture', 8, 1, 'd'],
+    tiger_habitat: ['watch', 'watch Roux through the glass', 12, 1, 'd'], tiger_statue: ['look', "rub the tiger's paw for luck before an exam", 4, 0.8, 'c'],
+    locomotive: ['look', 'look over the old engine', 5, 0.8, 'a'], trainer_jet: ['look', 'look over the old trainer jet', 5, 0.8, 'a'],
+    parade: ['watch', 'watch the cadets drill', 6, 0.7, 'a'],
+    sculpt_still: ['look', LOOKS + 'the bronze', 3, 0.6, 'd'], sculpt_mudbug: ['look', 'take a picture with the mudbug', 4, 0.7, 'd'], sculpt_spire: ['look', LOOKS + 'the spire', 3, 0.6, 'd'],
+    sculpt_muse: ['look', LOOKS + 'the marble muse', 3, 0.6, 'd'], sculpt_ribbons: ['look', LOOKS + 'the steel ribbons', 4, 0.6, 'd'], sculpt_ring: ['look', LOOKS + 'the ring', 4, 0.6, 'd'],
+    live_oak: ['rest', 'sit in its shade', 4, 0.6, 'm'], cypress: ['look', 'stop under the cypress', 2, 0.4, 'a'], azalea: ['look', 'stop at the azaleas when they bloom', 2, 0.4, 'a'],
+    marsh_restoration: ['look', 'watch the new marsh grow in', 3, 0.5, 'a'], rookery: ['look', 'watch the egrets through binoculars', 5, 0.8, 'm']
+  };
+  // the size a row had before the movement and scale pass (a saved building of that size keeps it until the player rebuilds it; buildings.isCompact)
+  const COMPACT = { practice_field: { w: 4, h: 3 } };
+
   /** One catalog row; fills every §4.1 field from the row-number rules, then applies overrides. */
   function row(o) {
     const n = o.n, id = BSU.B_ORDER[n - 1];
@@ -205,13 +247,16 @@
       pathAdjacency: PATH_ADJ_ROWS.indexOf(n) >= 0, roadWithin: o.roadWithin || 0,
       placeRule: o.placeRule === undefined ? PLACE.LAND : o.placeRule,
       allowMarsh: id !== 'road', alwaysPilings: !!o.alwaysPilings,
-      buildDays: kind === 'footprint' ? 1 + Math.floor(w * h / 6) : (kind === 'upgrade' ? 1 : 0),
+      buildDays: kind === 'footprint' ? 1 + Math.floor((COMPACT[id] ? COMPACT[id].w * COMPACT[id].h : w * h) / 6) : (kind === 'upgrade' ? 1 : 0),   // (S16: a row that grew keeps the build time of its old site, so the football calendar keeps its pace)
       unlock: o.unlock || {}, pip: o.pip || '', effects: E(o.effects), tiers: o.tiers || [], paint: o.paint,
       namePool: o.namePool || '', why: o.why, desc: o.desc, blurb: BLURB[id] || '',
       programs: o.programs || [], college: o.college || '', keywords: o.keywords || '',   // quick wins: extra search words (the old name, what a student would type)
         // colleges pass: departments listed on the cards (each adds to applications); a venue's parent college row
       demolishable: !NOT_DEMOLISHABLE[id], shelterOwn: id === 'dorm' || id === 'res_tower' || id === 'suites'
     };
+    const v = VISIT[id];
+    if (v) r.visit = { how: v[0], to: v[1], max: v[2], w: v[3], when: WHEN[v[4]] };
+    if (COMPACT[id]) r.compact = COMPACT[id];
     return r;
   }
 
@@ -228,7 +273,7 @@
       effects: { surfaceId: SURF.ROAD, noise: { value: 1, radius: 1 } },
       paint: flat(['#3A3A40', '#2E2E34'], ['lights']),
       why: 'Roads carry buses, parades and the Stadium. Dorms next door hear them.',
-      desc: 'Walkable + vehicles; bridges water up to 3 tiles (and its marsh banks) at ×4; −1 happiness to adjacent dorms.' }),
+      desc: 'Walkable + vehicles; crosses marsh on pilings at $' + (BSU.params.build.pileRoadCost / 1000) + 'k a tile (the marsh under it is untouched); bridges water up to 3 tiles at ×4; −1 happiness to adjacent dorms.' }),
     row({ n: 3, name: 'Boardwalk', kind: 'drag', cost: 14000, upkeep: 150, wr: 2, placeRule: PLACE.BOARDWALK,
       effects: { surfaceId: SURF.BOARDWALK },
       paint: flat(['#8B7355', '#6F5A42'], ['stilts']),
@@ -332,7 +377,7 @@
       namePool: 'poboy',
       why: 'Dressed, pressed, and on the way to class.',
       desc: 'Feeds 200; dining radius 5; +2 happiness radius 5 (walk-by only); +$2k/mo.' }),
-    row({ n: 18, name: 'Practice Field', w: 4, h: 3, cost: 200000, upkeep: 3000, wr: 1,
+    row({ n: 18, name: 'Practice Field', w: 6, h: 4, cost: 200000, upkeep: 3000, wr: 1,
       unlock: { students: 200 },   // PLAN_FOOTBALL §2.4 reachability (pass C): 200, not 400; Bayou Field's bleachers stay at 400 (params.sports.engine.spring.unlockStudents mirrors this)
       effects: { teamRating: 5, attendanceSeats: 0 },
       tiers: [{ tier: 1, name: 'Bayou Field', cost: 600000, upkeep: 4000, seats: 6000, landmark: 1, shelter: 0, wr: 1, night: false, unlock: { students: 400 }, buildDays: 6 }],
@@ -477,7 +522,7 @@
     row({ n: 40, name: 'Tiger Habitat', w: 3, h: 3, cost: 1800000, upkeep: 12000, wr: 4,
       unlock: { students: 1000, prestige: 20 },
       effects: { landmark: 8, happiness: { value: 5, radius: 15 }, homeWinBonus: 0.05, gatorAvoidRadius: 10, special: ['tank', 'habitat'] },
-      tiers: [{ tier: 1, name: "Roux's Grand Habitat", cost: 2400000, upkeep: 18000, seats: 0, landmark: 14, shelter: 0, wr: 5, night: false, unlock: { students: 2500, prestige: 30 }, buildDays: 8,
+      tiers: [{ tier: 1, name: "Roux's Grand Habitat", cost: 2400000, upkeep: 18000, seats: 0, landmark: 14, shelter: 0, wr: 5, night: false, unlock: { students: 2500, prestige: 30 }, buildDays: 8, w: 5, h: 5,   // movement and scale pass (S13): the grand habitat takes a 5 × 5 site
         effects: { landmark: 14, happiness: { value: 7, radius: 18 }, homeWinBonus: 0.08, gatorAvoidRadius: 14, special: ['tank', 'habitat'] } }],
       paint: P({ wall: ['#9C978E', '#7C776F'], roof: 'none', roofColor: '', floors: 0, decals: [], special: 'tiger_habitat', material: 'stone', accent: '#E07020', features: ['sign:ROUX'] }),   // habitat pass: a bespoke zoo-exhibit painter (sprites_buildings.js habitatPaint) draws the pool, den, glass, plaza; the paint row only names it
       why: 'Roux lives here. The gators keep their distance. So do opponents.',
@@ -532,7 +577,7 @@
       effects: { surfaceId: SURF.ROAD, noise: { value: 1, radius: 1 } },
       paint: flat(['#3A3A40', '#B8B8BC'], ['stilts', 'lights'], 'bridge'),
       why: 'The bayou splits the campus. This carries road, buses and parade across.',
-      desc: 'Drag bank to bank: up to 8 water tiles and 4 marsh tiles a bank on concrete piers at $40k a deck tile; Campus Road ($10k) on the dry ground of the run; both banks tie themselves in; open to vehicles and walkers; impassable above a 4-ft surge.' }),
+      desc: 'Drag bank to bank: up to 8 water tiles on concrete piers at $40k a deck tile; road on pilings ($' + (BSU.params.build.pileRoadCost / 1000) + 'k) on the marsh of the run and Campus Road ($10k) on its dry ground; both banks tie themselves in; open to vehicles and walkers; impassable above a 4-ft surge.' }),
     // ---- colleges and venues pass: rows 49-63 colleges (one building each), 64-71 signature venues. Programs = the schools and departments of docs/CONTENT_BACKLOG.md §2 ----
     row({ n: 49, name: 'University College', w: 3, h: 2, cost: 900000, upkeep: 11000, wr: 3, unlock: { students: 300 },
       effects: { seats: 300, happiness: { value: 3, radius: 8 } },
@@ -1705,7 +1750,7 @@
     place: {}
   };
   requirements.place[PLACE.PATH] = { glyph: '↔', text: 'Drag a run across land' };
-  requirements.place[PLACE.ROAD] = { glyph: '↔', text: 'Drag a run; bridges up to 3 tiles of water, bank to bank (both ends connect themselves); not on open marsh' };
+  requirements.place[PLACE.ROAD] = { glyph: '↔', text: 'Drag a run; on pilings across marsh; bridges up to 3 tiles of water, bank to bank (both ends connect themselves)' };
   requirements.row = { road_bridge: { glyph: '↔', icon: 'road_bridge', text: 'Drag bank to bank across water (up to 8 tiles): both ends connect themselves' } };   // water pass: a row's own line wins over its placeRule's
   requirements.place[PLACE.BOARDWALK] = { glyph: '↔', text: 'Drag a run over marsh, preserve or water: both ends connect themselves' };
   requirements.place[PLACE.BRIDGE] = { glyph: '↔', text: 'Drag bank to bank across water: both ends connect themselves' };
@@ -1774,7 +1819,7 @@
         const v = BSU.validateCatalogRow(r);
         if (!v.ok) { schemaErrors += v.errors.length; fails.push(r.id + ': ' + v.errors.slice(0, 3).join('; ')); }
         for (const k of Object.keys(BSU.catalogRowSchema.effects)) check(k in r.effects, r.id + '.effects.' + k + ' present');
-        check(r.kind !== 'footprint' || r.buildDays === 1 + Math.floor(r.w * r.h / 6), r.id + ' buildDays formula');
+        check(r.kind !== 'footprint' || r.buildDays === 1 + Math.floor((r.compact ? r.compact.w * r.compact.h : r.w * r.h) / 6), r.id + ' buildDays formula');
         check(typeof r.why === 'string' && r.why.length > 0 && typeof r.desc === 'string' && r.desc.length > 0, r.id + ' why/desc');
         check(r.why.split(/\s+/).length <= 14, r.id + ' why ≤ 14 words');
         check(typeof r.blurb === 'string' && r.blurb.length > 0 && r.blurb.split(/\s+/).length <= 18, r.id + ' blurb present, ≤ 18 words');

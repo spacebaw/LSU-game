@@ -421,7 +421,9 @@ s.setPiece = { kind: 'x', cameraTouched: false }; R.panBy(1, 0, true); ok(s.setP
   const lineE = R.drawList.find((e) => e && e.kind === 'fbline');
   ok(!lineE || (Number.isFinite(lineE.a) && lineE.a >= 0 && lineE.a <= 100 && lineE.key < fbEntries[0].key + 1e9 && lineE.key > venueEntry.key), 'the scrimmage line sits on the turf at the engine spot: ' + (lineE && lineE.a));
   const pl0 = R.drawList.filter((e) => e && e.kind === 'fbplayer');
-  ok(pl0.every((e) => e.ref && e.ref.zoom === 1 && /^fbplayer:/.test(e.id)), 'players blit from the 1x atlas with a pose id');
+  // (movement and scale pass, S16: players are drawn at a walking student's size, FB_SCALE 1, so they come from the camera's own master, not the half-size one)
+  console.log('      player ref zooms: ' + [...new Set(pl0.map((e) => e.ref && e.ref.zoom))].join(',') + ' at camera zoom ' + s.ui.camera.zoom);
+  ok(pl0.every((e) => e.ref && e.ref.zoom === (R.hdMasterOf ? R.hdMasterOf(s.ui.camera.zoom, 1) : 1) && /^fbplayer:/.test(e.id)), 'players blit from the atlas of the camera\'s own zoom with a pose id (they were half size from the 1x atlas)');
   // H7: the helmet glint under the mast lights — one additive 'dot' blob per player in a NIGHT game, nothing by day
   {
     const calls = []; const gr = new Proxy({ globalAlpha: 1, globalCompositeOperation: 'source-over' }, { get(t, k) { if (k in t) return t[k]; return (...a) => { calls.push([String(k), t.globalCompositeOperation, t.globalAlpha]); }; }, set(t, k, v) { t[k] = v; return true; } });

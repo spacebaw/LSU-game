@@ -56,15 +56,17 @@ const find = (el, cls) => flat(el).filter((x) => String(x.className || '').split
   U.searchBuildings(''); U.closeBuildMenu();
   // every wet-ground refusal ends by naming it
   const s2 = fresh(); s2.economy.cash = 9e8; s2.economy.students = 5000;
+  // (movement and scale pass, S2: a road on marsh is no longer refused, it is laid on pilings at params.build.pileRoadCost a tile; the refusals
+  // that remain for wet ground are the footprint ones, and they still end by naming Fill Land)
   const W = BSU.MAP.W; let marshTile = -1;
-  for (let i = 0; i < s2.tiles.type.length; i++) if (s2.tiles.type[i] === BSU.T.MARSH && s2.tiles.owner[i] < 0 && B.canPlace(s2, 'road', i % W, (i / W) | 0, { ignoreCash: true }).reason) { marshTile = i; break; }
-  ok(marshTile >= 0, 'a marsh tile exists to refuse a road on');
+  for (let i = 0; i < s2.tiles.type.length; i++) if (s2.tiles.type[i] === BSU.T.MARSH && s2.tiles.owner[i] < 0 && !(s2.tiles.flags[i] & BSU.FLAG.DRAINED) && B.canPlace(s2, 'road', i % W, (i / W) | 0, { ignoreCash: true }).piled) { marshTile = i; break; }
+  ok(marshTile >= 0, 'a marsh tile exists to lay a road on pilings on');
   if (marshTile >= 0) {
     const rq = B.canPlace(s2, 'road', marshTile % W, (marshTile / W) | 0, { ignoreCash: true });
-    ok(!rq.ok && /^Use a Boardwalk or a bridge, or raise the ground with Fill Land$/.test(rq.reason), 'a road on marsh is refused: "' + rq.reason + '"');
+    ok(rq.ok && rq.piled === true && rq.cost === BSU.params.build.pileRoadCost, 'a road on marsh is laid on pilings for $' + rq.cost + ' (it was refused with "Use a Boardwalk or a bridge, or raise the ground with Fill Land")');
   }
   const bsrc = readFileSync(join(here, '..', '..', 'src', 'js', 'buildings.js'), 'utf8');
-  ok(/'Too wet: drain it, add Pilings, or raise the ground with Fill Land'/.test(bsrc) && /Marsh bank too wide for a Road Bridge[\s\S]{0,120}raise the ground with Fill Land/.test(bsrc) && !/'Use a Boardwalk or a bridge'/.test(bsrc), 'every marsh refusal in buildings.js ends by naming Fill Land');
+  ok(/'Too wet: drain it, add Pilings, or raise the ground with Fill Land'/.test(bsrc) && !/Marsh bank too wide/.test(bsrc) && !/'Use a Boardwalk or a bridge'/.test(bsrc), 'every marsh refusal left in buildings.js ends by naming Fill Land (the bank-width refusals went with the piled road)');
   ok(/Fill Land/.test(D.requirements.marsh.text), 'the marsh needs-line names Fill Land (' + D.requirements.marsh.text + ')');
   ok(!/Dredge/.test(D.catalog.dredge_fill.name) && !/Dredge & Fill/.test(readFileSync(join(here, '..', '..', 'src', 'js', 'ui.js'), 'utf8').match(/dredgeFill: '[^']*'/)[0]), 'the player-facing text says Fill Land');
 }

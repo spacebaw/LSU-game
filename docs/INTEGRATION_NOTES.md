@@ -2335,3 +2335,115 @@ Sizes: `src/style.css` 109.8 KB of 116 KB; `src/js/data.js` unchanged (184.7 KB 
 - The surge list can over-warn: a row is listed when the forecast height reaches the building, and the hit needs 0.5 ft standing at the peak (3 ft on pilings).
 - The campaign policies do not use the at-risk list; they still board everything or nothing.
 - The frame-time profile has no storm on the map, so the markers' cost while one is inbound is not measured.
+
+
+## movement and scale pass
+
+Step C of the second student's notes (CONTENT_BACKLOG section 3): S6 "every building should be a point of interest that students walk to, stand at or enter", S16 "the Practice Field is too small, and the players on it are about half the size of the walking students", S2 "roads through the sunken wet ground, on pilings, priced between a road and a Road Bridge", S13 "the upgraded Tiger Habitat should need more space around it and be larger". The owner agreed with all four.
+
+### What was true before (measured on `tools/qa/out/index-before.html`)
+
+1. **S6, who goes where.** One of every footprint row on one campus (74 rows, seed 42 at 96, 5,000 students = 240 agents, six 300-tick days, `tools/qa/movement_scene.mjs --only s6`): **42 of 74 rows had a visitor** (43 of 74 in Node), 183.6 students walking on average. Nobody ever went to the Vet School, ROTC Armory, Vet Hospital, Practice Field, Law Center, Bus Depot, Wastewater Plant, Greenhouses, Recycling Center, Parking, Online Center, Honors College, Band Hall, Substation, Water Tower, Health Center, Pump Station, Retention Pond, Bell Tower, Computer Lab, Trainer Jet, the Locomotive, the Wildlife Post, Marsh Restoration, the Tiger Statue, four of the six sculptures, or a planted Live Oak or Cypress. Free time knew six kinds of place (a second class, the library, a lawn, an oak, a front door, a stroll), a first class was drawn among the halls near the dorm, and nothing else on the catalog was a destination.
+2. **S16, the field.** Practice Field 4 × 3 tiles, sprite 228 × 136 px, playing rectangle 2.8 × 2.4 tiles. At zoom 2 a walking student stood 40.8 px tall and a player 23 px (the football layer drew every figure at ×0.5): players 56 % of a student, officials 56 %, fans 53 %, sideline 60 %, band 66 %.
+3. **S2, the road.** Campus Road $10k a tile, a bridge deck tile $40k. A road tile on undrained Marsh was refused ("Use a Boardwalk or a bridge"); a crossing's deck carried over at most 2 marsh tiles a bank (Road Bridge: 4) at the deck price, and a wider bank refused the run ("Marsh bank too wide").
+4. **S13, the habitat.** Tiger Habitat and Roux's Grand Habitat both 3 × 3, sprite 196 × 130 px; the upgrade changed numbers and a few details of the art.
+
+### What changed
+
+- **S6: every footprint row carries a visit behaviour as data** (`row.visit` in `data.js`: `how`, `to`, `max`, `w`, `when`). Six kinds: `enter` (41 rows: in through the door), `look` (17: pause at it), `shift` (7: one student worker inside a utility for 24–48 s), `gather` (4: stand in front: the Bus Depot, Parking, the Po'boy stand, the Stadium gates), `watch` (3: stand at its edge: the Practice Field's sideline, the habitat's glass, the Parade Ground), `rest` (2: on its own ground: the Quad Lawn, a Live Oak). A finished building with a path, road or boardwalk at its edge is a *place*; so are up to 24 planted trees and shrubs beside a path. Free time gained the kind `place`: the place is drawn by pull × hour × nearness (1 / (1 + walk / 60 ticks)) × a fairness factor that grows with the days since anybody was there (×0.3 just after a visit, ×4.3 after a day, ×60 after four), so a building left alone soon out-pulls a busy one. At Dawn up to 10 % of the students get an *errand*: the nearest student to each place nobody visited the day before spends the first period there and not in class (outside the attendance count). **No agent is added** (240 before and after); the places are a list rebuilt when a building or a surface changes, read once per free-time decision.
+- **A building no path touches gets nobody, and its card says so**: "No path touches it, so no students come by. Lay a path to its edge and they will come to …" (warn colour). Every other card reads "Students come here to …" with a live "Here now 3 students · 2 on the way" (`agents.visitInfo`, `agents.visitorsAt`).
+- **S16: the Practice Field is 6 × 4** (sprite 324 × 184 px, playing rectangle 4.6 × 2.65 tiles; both painters and the football layer read one layout, `sprites.practiceGeom`). The football layer draws every figure at a walking student's scale (`FB_SCALE` 1, it was 0.5): players, officials, chain crew, band, cheerleaders, staff, Roux on the sideline and the crowd. Formations are spread (`render.fbSpread`) so 22 full-size players do not stand on each other; Bayou Field's stand has three rows clear of the far sideline. The field still builds in 3 days (`buildDays` is computed from the row's old site), so the Spring Game calendar keeps its pace; price and upkeep are unchanged.
+- **S2: a road on undrained marsh is laid on pilings**, $22k a tile (`params.build.pileRoadCost`; Campus Road $10k, deck $40k). It is the road surface on a marsh tile: no new surface code, no save change. Marsh banks of any width are pilings, so the two bank caps are gone; open water still takes a bridge span (3 tiles, 8 with the Road Bridge). Hydrology does not count it as paving (`hydro.tileTables`), walkers and vehicles cross at path class, and it closes when the water tops its deck, like the bridge it joins. Drawn as a road deck on slim concrete piles with a low guard rail, 2.7 ft over the marsh.
+- **S13: a tier may have its own footprint** (`tiers[k].w, h`; `buildings.tierDims`). Roux's Grand Habitat is 5 × 5 (sprite 324 × 214 px): the same exhibit drawn 5/3 larger with a viewing deck along the path side; Roux and the students stay the size they are everywhere. The upgrade needs the 16 extra tiles free, shows the 25-tile outline on the map while the card is open (`render.siteOutline`: gold, red where blocked), and takes the ground the day the work starts. Blocked, the button is disabled with "Needs clear ground for its 5 × 5 site (a path on 7 tiles in the way)" and a "Show me what is in the way" that pans (the player's click) and lights the tiles. It all runs through `upgradeQuote` (`site`, `blockers`, `show`) and the same ground rules as `siteScan`. Up to 20 students stand on the deck and the path beside it (12 on the 3 × 3 site).
+
+### Params
+
+`params.agents.life`: `weights.place [6, 6, 7, 6]`, `placeFull 6`, `placeReach 60`, `placeStay 20`, `placeFair [0.3, 60, 4]`, `placeFairTicks 300`, `plantPlaces 24`, `errandShare 0.1`, `errandMax 165`, `errandWake 12`, `errandTries 3`, `shift [120, 240]`. `params.build`: `pileRoadCost 22000`; `bridgeBankMax` and `roadBridgeBankMax` removed. Catalog: `visit` on all 74 footprint rows, `compact {w: 4, h: 3}` on `practice_field`, `w: 5, h: 5` on the habitat's tier 1. `BSU.SPR.COMPACT` (1024).
+
+### New API
+
+`agents.visitInfo(state, id)`, `agents.visitorsAt(state, id)` · `buildings.tierDims(row, tier)`, `sizeTier(b)`, `isCompact(state, b)`, `growQuote(state, id)`, `grow(state, id)`, `isPiledRoad(state, i)`; `upgradeQuote` → + `site`, `blockers`, `show`; `runQuote` → + `piled`, `pileCost` · `render.siteOutline(tiles, blocked, ms)`, `render.siteSpec`, `render.fbSpread`, `render.fbInfo().scale` · `sprites.practiceGeom(fw, fh)`, `sprites.habitatScale(w, h)`, `sprites.habitatPoint(…, K)` · schema: `row.visit`, `row.compact`, `tier.w`, `tier.h`.
+
+### Saved games
+
+The save format is unchanged (`v` is the same): a building's rectangle was always saved, and nothing is migrated on load.
+
+- A building whose saved rectangle is smaller than its row or tier has now is **compact** (`buildings.isCompact`): it keeps its tiles, is drawn with the art of that size (`SPR.COMPACT`), works exactly as before, and nothing around it is touched. This covers a 4 × 3 Practice Field and a Grand Habitat upgraded on 3 × 3.
+- Its card offers **"Rebuild at full size · 6 × 4 · free"**. The site grows away from the path side first, keeps every tile the building already has, and is offered only when every new tile is free ground the player owns (plants are cleared, as for a new building). When it is not, the button is disabled with what is in the way ("Boudreaux Hall on 4 tiles in the way") and a Show me. A refused rebuild changes nothing.
+- A compact Practice Field upgrades to Bayou Field where it stands (the Stadium's requirement is not held hostage by the ground around an old field).
+- A road an older save laid over a marsh bank at the deck price reads as pilings now (same surface code); demolishing it refunds at the piling price.
+
+Tested with a save written by the before build (`movement_scene.mjs --index tools/qa/out/index-before.html --tag before`, 559 KB: two fields, two upgraded habitats, one of each hemmed in by a hall, and a road `dwmmBBBmww`): 7 buildings loaded, rectangles, owner map, surfaces and cash identical, 0 overlapping tiles; both hemmed-in buildings refused naming the hall; the open field rebuilt 6 × 4 at (74, 21) from (76, 21) and the open habitat 5 × 5 at (69, 5) from (70, 7) with no other building changed; all 10 road tiles still road.
+
+### Measured after (the same campus, the same six days)
+
+- **S6**: **74 of 74 rows had a visitor** (scene and unit test), 170.2 students walking of 240 (183.6 before: more of them are standing at something). The least visited: a planted Live Oak (1 student in six days), the Rookery and the Bat House (3). Node sim, 1,800 ticks of the every-row campus: 1,374 ms → 1,419 ms.
+- **S16**: at zoom 2 a student 40.3 px, a player on the field 45 px (112 %); at zoom 1 20.3 and 22 px. Every class at a Stadium game is drawn ×1: band 53 px, sideline 48, officials 44.5, fans 41.5, students in the stands 45.5 (players in a crouch or on the ground average 33.7).
+- **S2**: a marsh band `ddwmmmmwwd`: "6 tiles road $60k · 4 tiles on pilings $88k", $148k, laid end to end. A bayou with three-tile marsh banks `wwmmmBBBmmmww`: $292k (refused before: bank too wide). Four tiles of open water: still refused, naming the Road Bridge, with the pilings laid to the water's edge. The Road Bridge over that reach: 2 road + 4 pilings + 6 deck, $368k. A vehicle's and a walker's route cross it (walk class 1). Water: the same run with and without the road, plants cleared in both: 0.0 ft difference on every tile after rain (a Boardwalk control differs by 0.010 ft).
+- **S13**: card "Upgrade to Roux's Grand Habitat · $2.4M", gains begin "a larger 5 × 5 site (shown on the map)", outline 25 tiles; hemmed in: disabled, 7 tiles lit by Show me; the upgrade takes 5 × 5 at (76, 22) the first day and is done in 8; 12–13 students on the deck; at zoom 2 a student 42.2 px, Roux 48 px.
+
+### Tests and QA
+
+- `test/unit/movement.test.mjs` (new, 87 checks): the four items end to end in Node, including the old-save round trip, the hydrology comparison and the no-camera-move checks.
+- Updated to the new rules: `roads`, `water`, `crossings`, `quickwins`, `buildings` (pilings where a refusal or a bank deck was; a crossing's label now splits road, pilings and bridge), `render` (players at the students' scale), `buildings_hd` (the field's rect from `practiceGeom`), `life`, `ui` (set-ups that assumed no gator was visiting: the agents draw from the shared sim RNG, so the stream moved; the tests now place the gators themselves).
+- `tools/qa/movement_scene.mjs --strict` (new): ALL OK, 41 screenshots, 0 problems. `tools/qa/movement_campus.mjs` holds the campus helpers the scene, the audit and the unit test share.
+- `tools/qa/contrast_audit.mjs`: four new states (`inspect-visit-nopath`, `inspect-site-blocked`, `inspect-grow`, `inspect-grow-blocked`); each checks that the card really shows what the state is named for.
+- Four older scenes were written around the old sizes and rules and were updated (the game was right, the set-up was not): `life_scene` (four Practice Field sites spaced for 6 × 4 on dry ground; the goalposts are looked for at the ends of the playing rectangle `sprites.fieldLayout` reports, which is no longer centred on the footprint), `expansion_scene` (the habitat to be upgraded is given open ground for its 5 × 5 site and is placed last), `quickwins_scene` (a road held over marsh reads "$22k / tile on pilings"; it used to assert the refusal), `unstick_scene` (the campus's larger Practice Field moved the free strip its path is laid on to one tile off the network, so the one-time "Tied in" card opens; the scene now dismisses it with its button before the bulldozer step).
+
+### Balance (`tools/qa/campaign.mjs --size 96 --seed 5 --years 6 --policy goals,storm`, before = `--index tools/qa/out/index-before.html`)
+
+Year 1 is the same game in both builds (`goals`: 804 → 803 students, 13 buildings, the same four milestones; `storm`: 1,785 → 1,778 students, 21 buildings, the same Cat 2 at $62k). After that the two builds draw different storms: students, wildlife and weather share one sim RNG stream, and the students draw from it at different moments now. Compare per storm, not per year.
+
+| | before | now |
+|---|---|---|
+| `goals`: Flagship within 6 years | no | no |
+| `goals`: Year-6 students · cash · milestones · buildings | 6,234 · $49.2M · 13 · 77 | 7,532 · $45.4M · 11 · 88 |
+| `goals`: storms and bills | C2 $0 · C2 $77k · C3 $824k · C5 $3,473k · C5 $6,110k (total $10.5M) | C2 $16k · C1 + C3 $228k · C3 $935k · C2 $299k · C5 $4,389k · C1 $460k (total $6.3M) |
+| `storm`: Flagship | Year 5 | Year 4 |
+| `storm`: Year-6 students · cash · milestones · buildings | 14,144 · $12.4M · 14 · 101 | 14,017 · $11.4M · 14 · 106 |
+| `storm`: storms and bills | C2 $62k · C1 $68k · C3 $2,659k · C1 $122k · C2 $1,608k + C3 $4,069k · C1 $52k + C1 $356k (total $9.0M) | C2 $62k · C1 $72k · C3 $1,577k · C2 $1,325k · none · C4 $4,528k (total $7.6M) |
+
+- What moved is the weather each run drew (the `goals` run met two Cat 5s before and one now), and with it the pace of building. No income or cost rule changed: the Practice Field's price, upkeep and build time are the same, the Grand Habitat costs what it did, and the only new price is the $22k road tile over marsh (refused, or $40k as a bank deck, before).
+- Prestige in Year 1 is 37.0 → 37.1 (`goals`) and 29.0 → 28.8 (`storm`): the Dawn errands do not dent attendance. Year-1 happiness reads 66.7 → 64.7 and 59.8 → 59.5; the `goals` run took its first storm damage that year ($16k, $0 before). Not attributed further.
+- 0 `BSU.errors`, 0 receiverships, 0 unrecovered hits in all four runs. The simulation alone, on the every-row campus (3,000 ticks in Node, three runs each, alternating): 2,099 ms → 2,118 ms (+0.9 %).
+
+### Frame time (`tools/qa/fps.mjs --size 96 --dpr 2 --compare tools/qa/out/index-before.html index.html --runs 3`)
+
+Running: frame 10.51 → 9.86 ms mean (−6.2 %), 12.53 → 11.50 ms p95, 59.3 → 59.6 fps, draw calls 950 → 957, agents drawn 149 → 152. The change over 3 % is one slow run of the *before* build (its three runs: 10.08, 11.48, 9.97 ms; the new build's: 9.80, 9.78, 10.00); without that run the difference is −1.7 %, inside the noise. Entities pass 1.88 → 1.66 ms.
+
+Paused (`--paused`): 9.08 → 9.05 ms mean (−0.4 %), 10.07 → 10.17 ms p95 (+1.0 %), draw calls 945 → 938, entities pass 1.32 → 1.32 ms. No regression either way: the same 240 agents are drawn, and a visit is decided once per free-time choice from a list rebuilt only when a building or a tile changes.
+
+### Gates (the final build)
+
+`node build.mjs --check` OK (4,222.4 KB, 29 modules) · `test/smoke.mjs` ALL OK at 96 and at 64 · `test/modules.mjs` 0 failed · `test/contract.test.mjs` 239 passed, 0 failed · 50 unit files, 0 failing, 6,435 checks (49 before; `movement.test.mjs` is the new one, 87 checks) · `steps_scene`, `water_scene`, `crossings_scene`, `skip_scene`, `hurricane_scene`, `colleges_scene`, `movement_scene --strict` ALL OK on the first run · `contrast_audit.mjs` 3,738 checks over 52 states, 0 failing (48 states before) · `u6_matrix.mjs` 72 screenshots, rc 0.
+
+Not green on the first run, one browser at a time on an idle machine:
+
+- `tools/qa/play.mjs`: 1 of 13 scenarios failed (`save-load` at 96: the v1 fixture's snapshot was read one tick after the load, tick 1801 for 1800: a timed step). Rerun alone: ALL OK (96 + 64, 13 scenarios).
+- `unstick_scene` (2 problems), `life_scene` (4), `quickwins_scene` (1), `expansion_scene` (2): the four set-ups described under Tests and QA. After the scene updates, with no change to the game: `unstick_scene --strict` ALL OK, `life_scene --strict` ALL OK, `quickwins_scene --strict` OK, `expansion_scene --strict` OK.
+
+Sizes: `src/style.css` 109.9 KB of 116 KB; `src/js/data.js` 186.5 KB (190,973 bytes) of 190 KB: **the cap was not raised**.
+
+### Decided without being asked
+
+- Both marsh-bank caps (`bridgeBankMax` 2, `roadBridgeBankMax` 4) are removed, not kept beside the pilings: a bank of any width is piled road. A Road Bridge's marsh banks are priced as pilings, so some crossings got cheaper (the 6-deck reach in `water.test`: $420k → $348k).
+- A Campus Road run cut at water wider than its reach still lays its pilings to the water's edge (it laid nothing past the dry ground before).
+- Dawn errands: a student's first period at a place nobody visited the day before, outside the attendance count, at most 10 % of the students.
+- Founders' ring counts as a path for visits; planted trees and shrubs beside a path are places (24 at most).
+- The Grand Habitat is the 3 × 3 exhibit scaled 5/3 with a deck, not a new painting; it takes no viewers while it upgrades.
+- Rebuilding a compact building at full size is free (the player already paid for the building; only the art grows).
+- The Practice Field keeps its 3-day build, price and upkeep at the larger size.
+- A compact field upgrades to Bayou Field in place.
+- `render.fbInfo().scale` was added so a test can read the football layer's draw scale.
+- The road's marsh refusal that named Fill Land (quick wins pass, S4) no longer exists, because the road is no longer refused. Fill Land is still found by search and is still named on the marsh needs-line of every building card.
+- Tests whose set-ups depended on the old RNG stream (`life`, `ui`) were made to place their own gators; `wildlife.js` was not touched.
+
+### Left as it was, or not done
+
+- **Tier footprints are used by the Tiger Habitat only.** Other rows a larger tier would suit, unchanged: `practice_field` → Bayou Field (6 × 4 → 7 × 5 for real bleachers), `stadium` (6 × 5: Red Stick Stadium, The Cauldron, Cauldron Grand), `library` → Research Library (4 × 3), `dining_hall` → Food Court, Culinary Pavilion (3 × 2), `union` → Student Union Commons (4 × 3), `rec_center` → Wellness Complex (3 × 3), `health_center` → Student Clinic (2 × 2), `parking` → Parking Garage, Parking Tower (3 × 2).
+- The Stadium's footprint (6 × 5) is unchanged; its field is drawn at the size it was, with full-size people on it.
+- A piled road has one deck height (2.7 ft over the marsh) and the Campus Road's upkeep.
+- Pilings are for undrained Marsh. Low ground of another type that floods (a drained hollow) takes an ordinary road, which floods as before; the scene found no such run on seed 42 to drag across.
+- The visit numbers on the card are a scan of the agents at card rate, not a history: there is no "visitors today" count.
+- The campaign policies do not lay piled roads or rebuild compact buildings.
+- The frame-time profile's campus has no Grand Habitat and no game in progress, so the cost of full-size crowds at a home game is not in the frame-time numbers above.

@@ -1540,6 +1540,13 @@
       const n = pl ? pl.placed : live.run.length; const per = fin(r.cost, row.cost) || row.cost; l1 = n + (n === 1 ? ' tile' : ' tiles') + ' · ' + money(pl ? pl.cost : per * n);   // the tiles that will be laid, at their own prices (bridge tiles ×4)
       if (pl && row.placeRule === PLACE.BRIDGE && pl.placed > 0) { const nb = pl.placed - fin(pl.landings, 0); l1 = 'Bridge ' + nb + (nb === 1 ? ' tile' : ' tiles') + (pl.landings ? ' + ' + pl.landings + ' path' : '') + ' · ' + money(pl.cost); }   // crossings pass: the deck and the gravel it lays on land, both priced
       if (pl && row.id === 'road_bridge' && pl.placed > 0) { const nb = fin(pl.bridge, 0), nr = pl.placed - nb; l1 = 'Road Bridge ' + nb + (nb === 1 ? ' tile' : ' tiles') + (nr > 0 ? ' + ' + nr + ' road' : '') + ' · ' + money(pl.cost); }   // water pass: the deck and the road it lays on the dry ground of the run
+      if (pl && row.placeRule === PLACE.ROAD && pl.placed > 0 && fin(pl.piled, 0) > 0) {   // movement and scale pass (S2): the split, each part at its own price: "12 tiles road $120k · 5 tiles on pilings $110k"
+        const np = fin(pl.piled, 0), nb = fin(pl.bridge, 0), nr = pl.placed - np - nb, parts = [], tl = function (k) { return k + (k === 1 ? ' tile ' : ' tiles '); };
+        if (nr > 0) parts.push(tl(nr) + 'road ' + money(pl.cost - fin(pl.pileCost, 0) - fin(pl.bridgeCost, 0)));
+        parts.push(tl(np) + 'on pilings ' + money(fin(pl.pileCost, 0)));
+        if (nb > 0) parts.push(tl(nb) + 'bridge ' + money(fin(pl.bridgeCost, 0)));
+        l1 = parts.join(' · ');
+      }
       if (cnl && cnl.tie) l1 += ' + ' + money(cnl.tie.cost) + ' outlet';   // "3 tiles · $75k + $50k outlet"
       if (xties) l1 += ' + ' + money(cross.cost) + (xties.length > 1 ? ' ties (both banks)' : ((xties[0].snap ? ' snap (' : ' tie (') + bankName(xties[0].end).toLowerCase() + ')'));   // "Bridge 3 tiles · $135k + $6k ties (both banks)"
       else if (conn) l1 += ' + ' + money(conn.cost) + (conn.snap ? ' snap' : ' tie');   // "12 tiles · $24k + $8k tie"
@@ -1548,7 +1555,7 @@
       { const ring = (pl && pl.ring) || r.ring; if (ring && ring.text) l2 = ring.text; }   // water pass: buildings' wall report ("Closes the ring: holds a 5 ft surge off 14 tiles" / "Ring open: 1 gap · …" / "Open wall: …"); the old branch read a field (`closed`) the preview never had
       if (cnl) l2 = cnl.outlet ? ('Drains ' + cnl.drains + (cnl.drains === 1 ? ' tile' : ' tiles') + ' to ' + cnl.outlet + (cnl.tie ? ' · digs on ' + cnl.tie.tiles.length + (cnl.tie.tiles.length === 1 ? ' tile' : ' tiles') + ' to reach it' : '')) : ('No outlet: this canal drains nowhere' + (heldAlt ? ' (Alt held: no outlet tie)' : ' · no water within ' + fin(cnl.reach, 6) + ' tiles of its ends'));
       const st = dragStatus(s, row, r, conn); if (st) l2 = st + (l2 ? ' · ' + l2 : '');
-      const sk = skipText(pl); if (sk) l2 = sk + (pl.cut > 0 ? ' · nothing is laid past it' : '') + (l2 ? ' · ' + l2 : '');   // roads pass: "3 marsh tiles skipped: use a Boardwalk or a bridge" first
+      const sk = skipText(pl); if (sk) l2 = sk + (pl.cut > 0 ? ' · nothing is laid past it' : '') + (l2 ? ' · ' + l2 : '');   // roads pass: the first refusal and its count first
       if (!l2 && live.run.length > 1) l2 = 'Drag back to shorten · Esc cancels'; else if (st && !sk && live.run.length > 1) l2 += ' · Drag back to shorten';
     }
     else if (g.cove) { l1 = 'Not here'; l2 = 'The cove floods every rain. Build on the ridge.'; }
@@ -1556,6 +1563,7 @@
     else if (!r.ok) { l1 = r.reason || 'Cannot build here'; l2 = r.charter ? 'State land · click to open the Land Office (O)' : (r.reason === tieReason() ? 'Hold N to see the campus network' : (ridgeText(r.ridgeFull) || sinkText(r.sink) || '')); }   // L2: the charter line
     else {
       l1 = money(r.cost); if (isRunRow(row) && !isBlockRow(row)) l1 += ' / tile';
+      if (r.piled) l1 += ' on pilings';   // S2: the Campus Road over marsh
       if (conn) l1 += ' + ' + money(conn.cost) + ' tie';   // "$600k + $8k tie"
       if (r.needsGrading) l1 += ' · Grade the site +' + money(r.gradingCost || 0); else if (r.needsPilings) l1 += ' · Pilings +' + money(r.pilingsCost || 0);
       if (call('buildings', 'clearsPlants', tool.id) === true) { const nc = fin(call('buildings', 'plantsOn', s, (r.tiles || []).concat(conn && conn.tiles ? conn.tiles : [])), 0); if (nc > 0) l1 += ' · clears ' + nc + (nc === 1 ? ' tree' : ' trees'); }   // water pass (N5): a building clears its footprint
@@ -1591,13 +1599,13 @@
     return 'Connected';
   }
   function runTouches(s, run) { return call('buildings', 'runTouches', s, run) === true; }
-  /** roads pass: the first refusal of a drag plan with its count — "3 marsh tiles skipped: use a Boardwalk or a bridge"; '' when nothing is skipped */
+  /** roads pass: the first refusal of a drag plan with its count ("3 tiles skipped: bridges span 3 water tiles at most…"); '' when nothing is skipped */
   function skipText(pl) {
     if (!pl || !pl.skipped || !pl.skipped.length) return '';
     let first = String(pl.skipped[0].reason || 'cannot build here'), n = 0;
     if (/^Not laid: /.test(first)) { for (let k = 0; k < pl.skipped.length; k++) if (!/^Not laid: /.test(String(pl.skipped[k].reason))) { first = String(pl.skipped[k].reason); break; } }   // crossings pass: the refused crossing's own reason, not "past it"
     for (let k = 0; k < pl.skipped.length; k++) if (pl.skipped[k].reason === first) n++;
-    const noun = /^Use a Boardwalk or a bridge/.test(first) ? 'marsh ' : first === 'Not on water' ? 'water ' : '';
+    const noun = first === 'Not on water' ? 'water ' : '';
     return n + ' ' + noun + (n === 1 ? 'tile' : 'tiles') + ' skipped: ' + first.charAt(0).toLowerCase() + first.slice(1);
   }
   // crossings pass: a crossing names both banks — "Near bank: connected · Far bank: ties in (3 tiles)" (near = where the drag started)
@@ -1933,6 +1941,12 @@
       if (b.ruin) body.appendChild(row('Status', 'Ruin', 'bad')); else if (b.built < 1) body.appendChild(row('Status', 'Under construction ' + Math.round(fin(b.built, 0) * 100) + '%')); else if (b.flooded) body.appendChild(row('Status', 'Flooded', 'bad')); else if (b.blackout) body.appendChild(row('Status', 'Blackout', 'bad')); else if (b.closedUntil >= 0 && b.closedUntil > dayOf(s)) body.appendChild(row('Status', 'Closed · reopens ' + BSU.formatDate(b.closedUntil)));
       const ms = ef.feeds ? call('buildings', 'menuOf', s, b.id) : null;   // P6: a kitchen feeds its menu's throughput
       if (ms && b.built >= 1 && !b.ruin) body.appendChild(menuSection(s, b, ms));   // menu layout pass: first in the body, so the summary and Edit menu never need scrolling to
+      // movement and scale pass (S6): what students do here in plain words, and who is here now (agents.visitInfo: the row's `visit`; no path, no visitors)
+      { const vi = r.kind === 'footprint' ? call('agents', 'visitInfo', s, b.id) : null;
+        if (vi && vi.text) {
+          const vl = el('div', 'insp-visit' + (vi.reachable ? '' : ' off'), vi.text); vl.id = 'insp-visit'; body.appendChild(vl);
+          if (vi.tracked) { const hr = row('Here now', vi.here + (vi.here === 1 ? ' student' : ' students') + (vi.coming ? ' · ' + vi.coming + ' on the way' : '')); hr.id = 'insp-here'; body.appendChild(hr); }
+        } }
       if (b.type === 'quad') {   // campus life pass (N26): the quad this lawn is part of, and how lawns add up
         const lg = call('buildings', 'lawnGroup', s, b.id);
         if (lg) { body.appendChild(row('Quad', lg.text)); body.appendChild(row('Happiness', '+' + lg.value + ' within ' + lg.radius + ' tiles of each lawn · adds up to +' + lg.cap + ' where lawns overlap')); inspMeta = lg.lawns > 1 ? lg.tiles + '-tile quad' : inspMeta; }
@@ -1983,9 +1997,31 @@
           const ub = action('Upgrade to ' + nx.name + ' · ' + money(nx.cost), function (st) { const rr = call('buildings', 'upgrade', st, b.id); if (rr && rr.ok) lightControl(null); return rr; }, 'primary'); ub.id = 'btn-insp-upgrade';
           if (!q.ok) { ub.disabled = true; ub.setAttribute('aria-disabled', 'true'); ub.setAttribute('aria-describedby', 'insp-up-why'); }
           litClass(ub, 'insp:upgrade'); up.appendChild(ub);
-          const gain = []; if (nx.seats) gain.push(fmtInt(nx.seats) + ' seats'); if (nx.night) gain.push('night games'); if (q.gains) for (const gl of q.gains) gain.push(gl); if (nx.upkeep) gain.push(money(nx.upkeep) + '/mo upkeep'); gain.push(nx.buildDays + (nx.buildDays === 1 ? ' day' : ' days') + ' to build'); gain.push('closed while it upgrades');
+          const gain = []; if (nx.w) gain.push('a larger ' + nx.w + ' × ' + nx.h + ' site (shown on the map)'); if (nx.seats) gain.push(fmtInt(nx.seats) + ' seats'); if (nx.night) gain.push('night games'); if (q.gains) for (const gl of q.gains) gain.push(gl); if (nx.upkeep) gain.push(money(nx.upkeep) + '/mo upkeep'); gain.push(nx.buildDays + (nx.buildDays === 1 ? ' day' : ' days') + ' to build'); gain.push('closed while it upgrades');
           up.appendChild(el('div', 'up-gain', gain.join(' · ')));
           if (!q.ok) { const why = el('div', 'up-why', q.needs && q.needs.length ? 'Needs ' + q.needs.join(' · ') : (q.reason || 'Not available yet')); why.id = 'insp-up-why'; up.appendChild(why); }
+          if (q.site) {   // movement and scale pass (S13): the tier's larger site is on the map before anything is paid; what is in the way is red, with a Show me
+            const badT = (q.blockers || []).map(function (k) { return k.i; }).filter(function (i) { return i >= 0; });
+            call('render', 'siteOutline', q.site.tiles, badT, 900);
+            if (q.show) { const sb = action('Show me what is in the way', function () { call('render', 'panToTile', q.show.tx, q.show.ty); if (badT.length) call('render', 'flashTiles', badT, 6000); return null; }); sb.id = 'btn-insp-up-show'; up.appendChild(sb); }
+          }
+          acts.appendChild(up);
+        }
+      }
+      // movement and scale pass (S13, S16): a building on a smaller site than its row has now (a save from before it grew) keeps that site and is drawn at
+      // that size; the card offers a free rebuild at full size when the ground is free. Nothing else on the map is moved, deleted or overlapped.
+      if (r.kind === 'footprint' && b.built >= 1 && !b.ruin && !(b.upgradeDoneDay >= 0) && call('buildings', 'isCompact', s, b)) {
+        const gq = call('buildings', 'growQuote', s, b.id);
+        if (gq && gq.compact) {
+          const up = el('div', 'insp-up'); up.id = 'insp-grow';
+          const gb = action('Rebuild at full size · ' + gq.w + ' × ' + gq.h + ' · free', function (st) { const rr = call('buildings', 'grow', st, b.id); if (rr && rr.ok) M.notify(st, { kind: 'info', text: (b.name || r.name) + ' rebuilt at full size (' + rr.w + ' × ' + rr.h + ').', ttl: 4000 }); return rr; }); gb.id = 'btn-insp-grow';
+          if (!gq.ok) { gb.disabled = true; gb.setAttribute('aria-disabled', 'true'); gb.setAttribute('aria-describedby', 'insp-grow-why'); }
+          up.appendChild(gb);
+          up.appendChild(el('div', 'up-gain', 'Built on the older ' + b.w + ' × ' + b.h + ' site, and it stays that size until you rebuild it. The full site is shown on the map; nothing else moves.'));
+          const badG = (gq.blockers || []).map(function (k) { return k.i; }).filter(function (i) { return i >= 0; });
+          if (!gq.ok) { const why = el('div', 'up-why', gq.reason || 'Not available yet'); why.id = 'insp-grow-why'; up.appendChild(why); }
+          if (!gq.ok && gq.show) { const sb = action('Show me what is in the way', function () { call('render', 'panToTile', gq.show.tx, gq.show.ty); if (badG.length) call('render', 'flashTiles', badG, 6000); return null; }); sb.id = 'btn-insp-grow-show'; up.appendChild(sb); }
+          call('render', 'siteOutline', gq.tiles, badG, 900);
           acts.appendChild(up);
         }
       }

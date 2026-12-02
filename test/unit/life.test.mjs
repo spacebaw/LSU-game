@@ -97,7 +97,8 @@ console.log('--- 2. fields ---');
     for (const rot of [0, 1]) {
       const w = rot ? row.h : row.w, h = rot ? row.w : row.h, L = SP.fieldLayout(type, tier, w, h), long = w >= h ? 'x' : 'y';
       const a = L.posts[0], b = L.posts[1], along = long === 'x' ? Math.abs(b[0] - a[0]) : Math.abs(b[1] - a[1]), across = long === 'x' ? Math.abs(b[1] - a[1]) : Math.abs(b[0] - a[0]);
-      const mid = long === 'x' ? h / 2 : w / 2, onAxis = long === 'x' ? (a[1] === mid && b[1] === mid) : (a[0] === mid && b[0] === mid);
+      // (movement and scale pass, S16: the 6 × 4 field's playing rectangle sits off the footprint's middle to leave room for the stand and the benches, so "the middle line" is the rectangle's own)
+      const mid = long === 'x' ? (L.field.y0 + L.field.y1) / 2 : (L.field.x0 + L.field.x1) / 2, near = (v) => Math.abs(v - mid) < 1e-6, onAxis = long === 'x' ? (near(a[1]) && near(b[1])) : (near(a[0]) && near(b[0]));
       const len = long === 'x' ? L.field.x1 - L.field.x0 : L.field.y1 - L.field.y0, wid = long === 'x' ? L.field.y1 - L.field.y0 : L.field.x1 - L.field.x0;
       ok(L.long === long && L.T === (rot === 1) && onAxis && across === 0 && along >= len - 0.2 && len > wid, `${label}${rot ? ' rotated' : ''} (${w} × ${h}): the goalposts stand ${along.toFixed(1)} tiles apart on the middle line of the long (${long.toUpperCase()}) axis, at the two short ends of a ${len.toFixed(1)} × ${wid.toFixed(1)} field`);
       ok(L.lines !== L.long && L.ends.every((e, k) => Math.abs(e[0] - L.posts[k][0]) + Math.abs(e[1] - L.posts[k][1]) < 0.1), '  …the yard lines run across it, and each post is on an end line');
@@ -129,10 +130,10 @@ console.log('--- 2. fields ---');
   // render: the game follows the rotation
   clearVeg([70, 28, 95, 62]); clearPaths([78, 42, 90, 58]);
   const p0 = B.place(s, 'practice_field', 81, 43, { rot: 0 }), p1 = B.place(s, 'practice_field', 82, 48, { rot: 1 });
-  ok(p0.ok && p1.ok, 'a Practice Field placed unrotated (4 × 3) and rotated (3 × 4)');
+  ok(p0.ok && p1.ok, 'a Practice Field placed unrotated (6 × 4) and rotated (4 × 6)');
   const b0 = s.buildings[p0.id], b1 = s.buildings[p1.id];
   const q0 = R.fieldQuad(b0), q1 = R.fieldQuad(b1);
-  ok(q0.T === false && q1.T === true && q1.fw === 4 && q1.fh === 3 && q0.fw === 4, 'render.fieldQuad: the rotated field is the same 4 × 3 field, transposed (T)');
+  ok(q0.T === false && q1.T === true && q1.fw === 6 && q1.fh === 4 && q0.fw === 6, 'render.fieldQuad: the rotated field is the same 6 × 4 field, transposed (T) (movement and scale pass: the Practice Field grew from 4 × 3)');
   const g0a = R.fieldToTile(b0, 0, 26.65), g0b = R.fieldToTile(b0, 100, 26.65), g1a = R.fieldToTile(b1, 0, 26.65), g1b = R.fieldToTile(b1, 100, 26.65);
   ok(Math.abs(g0b.tx - g0a.tx) > 2 && Math.abs(g0b.ty - g0a.ty) < 1e-9 && Math.abs(g1b.ty - g1a.ty) > 2 && Math.abs(g1b.tx - g1a.tx) < 1e-9, `the goal lines are ${(g0b.tx - g0a.tx).toFixed(2)} tiles apart along X unrotated and ${(g1b.ty - g1a.ty).toFixed(2)} along Y rotated: the game is played down the long side`);
   const sl = R.fieldToTile(b1, 50, 0), sr = R.fieldToTile(b1, 50, 53.3);
@@ -286,6 +287,7 @@ console.log('--- 4. gators ---');
   fresh(); buildLifeCampus(BSU, { layout: LIFE_LAYOUT, students: 600, days: 3 });
   s.wildlife.nextVisitDay = s.calendar.day + 500;   // the budget says no
   for (const g of s.gators) { if (g.onCampus || g.state === 'WANDER' || g.state === 'LOUNGE' || g.state === 'RETREAT') WL.relocate(s, g.id); }
+  BSU.headless.tick(1);   // (movement and scale pass: a gator relocated in mid-visit is still flagged on campus until its next tick; the students' new errands shifted the shared sim stream so one is visiting here)
   let first = -1; BSU.events.on(BSU.EV.GATOR_CAMPUS, (p) => { if (p.enter && first < 0) first = s.tick; }, 'lifetest');
   const tk0 = s.tick; WL.forceFirstGator(s); BSU.headless.tick(900);
   BSU.events.clear('lifetest');
@@ -336,7 +338,7 @@ console.log('--- 4. gators ---');
   const ring = []; for (let x = 81; x <= 87; x++) { ring.push(I(x, 47)); ring.push(I(x, 53)); } for (let y = 48; y <= 52; y++) { ring.push(I(81, y)); ring.push(I(87, y)); }
   const fr = B.placeRun(s, 'gator_fence', ring, {});
   ok(dh.ok && fr.ok && fr.placed === ring.length && ring.every((i) => WL.gatorGridPassable(s, i) === false), `a Gator Fence ring of ${fr.placed} tiles round the Dining Hall: no gator passes a fence tile`);
-  for (const g of s.gators) if (g.onCampus) WL.relocate(s, g.id);
+  for (const g of s.gators) if (g.onCampus || g.state === 'WANDER' || g.state === 'LOUNGE' || g.state === 'RETREAT') WL.relocate(s, g.id);   // (also one already on its way: its route was planned before the ring went up)
   let inside = 0; WL.forceFirstGator(s);
   for (let k = 0; k < 900; k++) { BSU.headless.tick(1); for (const g of s.gators) { const x = Math.floor(g.tx), y = Math.floor(g.ty); if (x > 81 && x < 87 && y > 47 && y < 53) inside++; } }
   ok(inside === 0, 'sent to the dumpster inside the ring, the gator never gets in (the fence still stops the walk outright)');

@@ -47,7 +47,7 @@ const live64 = BSU.state;
   for (let y = 12; y < H; y++) for (let x = 30; x <= 32; x++) water(x, y);
   const ROAD = BSU.data.catalog.road.cost, PATH = BSU.data.catalog.path.cost, WALK = BSU.data.catalog.boardwalk.cost, PED = BSU.data.catalog.bridge.cost, MULT = PB.bridgeCostMult;
   ok(gravel(row(8, 49, 40)) === 10 && gravel(col(40, 9, 20)) === 12 && B.connectedMask(s)[at(40, 20)] === 1, 'the campus path reaches (40, 20)');
-  ok(PB.crossTieMax === 6 && PB.bridgeBankMax === 2 && PB.autoTieMax === 12 && PB.tieSnap === 2, 'params.build: crossTieMax 6, bridgeBankMax 2 (autoTieMax 12, tieSnap 2 unchanged)');
+  ok(PB.crossTieMax === 6 && PB.bridgeBankMax === undefined && PB.pileRoadCost === 22000 && PB.autoTieMax === 12 && PB.tieSnap === 2, 'params.build: crossTieMax 6, pileRoadCost $22k and no bridgeBankMax (movement and scale pass: a road\'s marsh banks are piled road of any width); autoTieMax 12, tieSnap 2 unchanged');
   ok(typeof B.crossSnap === 'function', 'API: buildings.crossSnap');
 
   // (a) a road crossing 4 tiles short of the campus path on the near bank, 4 short of an unconnected path on the far bank
@@ -315,13 +315,13 @@ console.log('--- live: one drag connects both banks ---');
   ok(laid().length === 7 && cash0 - s.economy.cash === 143000 && B.connectedMask(s)[A.farEnd] === 1 && walks(A.farEnd, A.near), '(b) what the label said is what was charged ($143k); connected, walkable');
   U.selectTool(s, null);
 
-  // (c) Campus Road from beside the near path's end: the deck carries over both marsh banks, the end lines up with the far path
+  // (c) Campus Road from beside the near path's end: a deck over the water, piled road on both marsh banks (movement and scale pass, S2), the end lines up with the far path
   fresh(A.centre, A.clear, A.far);
   b = hold('road', [79, 48], [73, 48]);
   ok(ghost.tiles.map(xy).join(' ') === '79,48 78,48 77,48 76,48 75,48 74,48 73,48 73,49 73,50', '(c) the run keeps row 48 and ends on the tile in line with the far path\'s end (73, 50): ' + ghost.tiles.map(xy).join(' '));
-  ok(l1() === '9 tiles · $240k' && /^Near bank: connected · Far bank: connected/.test(l2()), '(c) "' + l1() + '" / "' + l2() + '"');
+  ok(l1() === '4 tiles road $40k · 2 tiles on pilings $44k · 3 tiles bridge $120k' && /^Near bank: connected · Far bank: connected/.test(l2()), '(c) "' + l1() + '" / "' + l2() + '"');
   release(b);
-  ok(laid().length === 9 && laid().every((i) => s.tiles.surface[i] === SURF.ROAD) && cash0 - s.economy.cash === 240000 && B.connectedMask(s)[A.farEnd] === 1 && walks(A.farEnd, A.near), '(c) a 5-tile deck (3 water + both banks) and four road tiles, $240k; connected, walkable');
+  ok(laid().length === 9 && laid().every((i) => s.tiles.surface[i] === SURF.ROAD) && cash0 - s.economy.cash === 204000 && [74, 78].every((x) => B.isPiledRoad(s, I(x, 48))) && B.connectedMask(s)[A.farEnd] === 1 && walks(A.farEnd, A.near), '(c) a 3-tile deck, a piled tile on each marsh bank and four road tiles, $204k (each part at its own price); connected, walkable');
   { const cv = R.curves.build(s); ok(R.curves.spillHidden(cv, 72, 50, SURF.ROAD, false) === false && R.curves.spillHidden(cv, 73, 50, SURF.PATH, false) === false && [74, 75, 76, 77, 78].every((x) => cv.deck[I(x, 48)] === cv.deck[I(x, 48)]), 'render: the road meets the far path at ground level (a flush join, drawn as before); the deck carries over both marsh banks'); }
   U.keydown('z', { ...M0, ctrl: true });
   b = hold('road', [79, 48], [73, 48]);
@@ -351,10 +351,10 @@ console.log('--- live: one drag connects both banks ---');
   fresh([73, 43], [64, 34, 84, 51], [row(38, 83, 74), row(49, 68, 70)]);
   ok(seen(col(72, 38, 47)) === 'dmmwwwwmmd', 'site E (column 72): dry · 2 marsh · 4 water · 2 marsh · dry');
   b = hold('road', [72, 38], [72, 47]);
-  ok(ghost.skipTiles && ghost.skipTiles.length === 9 && ghost.tiles.length === 1 && ghost.color === 'yellow', '(e) the span and the far bank tile are red before release (' + (ghost.skipTiles && ghost.skipTiles.length) + ' tiles), the near tile stays');
-  ok(/^1 tile · \$10k \+ \$10k snap$/.test(l1()) && /^8 tiles skipped: bridges span 3 water tiles at most \(this reach is 4\): use the Road Bridge \(up to 8\) · nothing is laid past it/.test(l2()), '(e) "' + l1() + '" / "' + l2() + '"');
+  ok(ghost.skipTiles && ghost.skipTiles.length === 7 && ghost.tiles.length === 3 && ghost.color === 'yellow', '(e) the water and the far bank are red before release (' + (ghost.skipTiles && ghost.skipTiles.length) + ' tiles); the near tile and the pilings to the water\'s edge stay');
+  ok(/^1 tile road \$10k · 2 tiles on pilings \$44k \+ \$10k snap$/.test(l1()) && /^4 tiles skipped: bridges span 3 water tiles at most \(this reach is 4\): use the Road Bridge \(up to 8\) · nothing is laid past it/.test(l2()) && !/Far bank/.test(l2()), '(e) "' + l1() + '" / "' + l2() + '"');
   release(b);
-  ok(laid().map(xy).sort().join(' ') === '72,38 73,38' && s.tiles.surface[I(72, 47)] === SURF.NONE && B.connectedMask(s)[I(72, 38)] === 1, '(e) released: the near tile and its snap onto the campus path; no stub on the far bank');
+  ok(laid().map(xy).sort().join(' ') === '72,38 72,39 72,40 73,38' && s.tiles.surface[I(72, 47)] === SURF.NONE && s.tiles.surface[I(72, 41)] === SURF.NONE && B.connectedMask(s)[I(72, 38)] === 1, '(e) released: the near tile, its snap onto the campus path and the pilings to the water\'s edge; nothing over the water, no stub on the far bank, no tie from the dead end');
   U.selectTool(s, null);
 
   // the bank is where a bridge drag starts: the hover on land is a hint, not a refusal

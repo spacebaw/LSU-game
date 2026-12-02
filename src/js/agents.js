@@ -136,6 +136,7 @@
       gX: new Float64Array(64), gY: new Float64Array(64), gI: new Int32Array(64),   // gator positions for the flee test
       cellHead: new Int32Array(N), cellNext: new Int32Array(512),
       occW: Math.ceil(W / PM.spotPitch), occ: new Uint32Array(Math.ceil(W / PM.spotPitch) * Math.ceil(H / PM.spotPitch)), occGen: 1,
+      places: [], plantTiles: [], placeTick: -1, placeIdx: null, placeSeen: new Map(), placeSent: new Map(), placeSlow: new Map(),   // movement and scale pass (S6): the buildings students visit (rebuilt with the caches), a tick's head count, building id → the tick somebody last arrived
       hv: new Map(), hdoor: new Map()   // habitat pass: Tiger Habitat id → {n, x, y, total} the students standing at its glass this tick and everyone committed to it (rebuilt by buildGrids; render reads it for Roux); door tile → habitat id
     };
   }
@@ -510,7 +511,41 @@
     }
     if (X.pathsDirty || !X.pathTiles) { X.pathsDirty = false; for (let i = 0; i < N; i++) { const s8 = surf[i]; if ((s8 === BSU.SURF.PATH || s8 === BSU.SURF.BOARDWALK) && walk[i] > 0) pathTiles.push(i); } X.pathTiles = pathTiles; }
     if (!fronts.length) { const ff = foundersFront(state); if (walk[ff] > 0) fronts.push(ff); }
+    // movement and scale pass (S6): every complete building whose row has a `visit` and whose edge a path touches is a place students go to (the
+    // habitat keeps its own kind and cells); a planted tree or shrub with a path beside it is one too
+    const places = [], plantTiles = [];
+    for (let k = 0; k < all.length; k++) {
+      const b = all[k]; if (!b || !isComplete(b) || b.type === 'tiger_habitat') continue;
+      const row = catalogRow(b.type), v = row && row.visit; if (!v) continue;
+      const acc = accessEdges(state, b); if (!acc.length) continue;
+      places.push({ b: b, v: v, edges: acc, out: v.how !== 'enter' && v.how !== 'shift', n: 0 });
+    }
+    // a tree or shrub the player planted beside a path is a place too (at most PL.plantPlaces of them, spread over the list): a stand-in "building" of one tile
+    let nPlant = 0; for (let k = 0; k < veg.length; k++) { const v = veg[k]; if (v && v.planted && PLANT_ROW[v.type]) nPlant++; }
+    const stride = Math.max(1, Math.ceil(nPlant / Math.max(1, PL.plantPlaces)));
+    for (let k = 0, seenP = 0; k < veg.length; k++) {
+      const v = veg[k];
+      if (!v || !v.planted || !PLANT_ROW[v.type] || !BSU.inBounds(v.tx, v.ty)) continue;
+      if ((seenP++ % stride) !== 0) continue;
+      const row = catalogRow(PLANT_ROW[v.type]), vis = row && row.visit; if (!vis) continue;
+      const ti = BSU.idx(v.tx, v.ty), nb = BSU.nbr8(ti);
+      for (let q = 0; q < nb.length; q++) { const s8 = surf[nb[q]]; if (s8 >= 1 && s8 <= 3 && walk[nb[q]] > 0) { plantTiles.push(nb[q]); places.push({ b: { id: PLANT_ID0 + ti, type: PLANT_ROW[v.type], tx: v.tx, ty: v.ty, w: 1, h: 1, plant: true, closedUntil: -1 }, v: vis, edges: [nb[q]], out: true, n: 0 }); break; } }
+    }
+    X.places = places; X.plantTiles = plantTiles; X.placeTick = -1;
     X.homes = { list: homes, totalBeds: totalBeds, classes: classes, dining: dining, poboys: poboys, idle: idle, greek: greek, union: union, library: library, rec: rec, venues: venues, oakTiles: oakTiles, lawnTiles: lawnTiles, fronts: fronts, pathTiles: X.pathTiles };
+  }
+  const PLANT_ROW = { oak: 'live_oak', cypress: 'cypress', azalea: 'azalea' }, PLANT_ID0 = 1000000;   // a planted tree's place id: PLANT_ID0 + its tile (never a building id)
+  /** the tiles on a building's edge that a path, road or boardwalk lies on (walkable now): where its visitors arrive. None = no path touches it, and nobody comes */
+  function accessEdges(state, b) {
+    const out = [], edges = BSU.edgeTiles(b.tx, b.ty, b.w, b.h) || [], surf = state.tiles.surface, walk = state.tiles.walk;
+    const f = state.plot && state.plot.founders, fx = f ? fin(f.tx, -9) : -9, fy = f ? fin(f.ty, -9) : -9;   // Founders' own ring is the root of the network (buildings.js): a neighbour across one tile of its lawn is linked without a path
+    for (let k = 0; k < edges.length; k++) {
+      const e = edges[k], s8 = surf[e]; if (!(walk[e] > 0)) continue;
+      if ((s8 >= 1 && s8 <= 3) || s8 === BSU.SURF.BRIDGE) { out.push(e); continue; }
+      const x = e % W, y = (e / W) | 0;
+      if (b.type !== 'founders_hall' && x >= fx - 1 && x <= fx + 3 && y >= fy - 1 && y <= fy + 3 && !(x >= fx && x <= fx + 2 && y >= fy && y <= fy + 2) && ((x >= fx && x <= fx + 2) || (y >= fy && y <= fy + 2))) out.push(e);
+    }
+    return out;
   }
   const FRONTS = { founders_hall: 1, lecture_hall: 1, library: 1, engineering: 1, coastal_institute: 1, dorm: 1, res_tower: 1, greek_house: 1, bunkhouse: 1, suites: 1, dining_hall: 1, poboy: 1, union: 1, rec_center: 1, bell_tower: 1, health_center: 1 };
   /**
@@ -707,6 +742,8 @@
     a.route = []; a.routeIdx = 0; a.waitTicks = 0; a.routeFails = 0;
     if (a.state !== 'FLEE' && a.state !== 'SHELTER' && a.state !== 'BUS') a.state = 'WALK';
     a.inside = false;
+    if (a.vb >= 0 && a.vt0 >= 0) placeLearn(a, false);   // a visit given up on the way (class, the walk home, a gator): the walk there is longer than it looked
+    a.vb = -1; a.vhow = ''; a.vt0 = -1;   // movement and scale pass: the building this trip visits (set by leisure after setGoal), how, and the tick it set off (−1 once there)
     clearStand(a);
   }
   /** drop everything about standing around (spot, approach, linger, held start): a new goal, a flee or an evacuation */
@@ -742,12 +779,26 @@
   }
   /** local exhibit coordinates → world tile coordinates (sprites.habitatWorld) */
   function habWorld(b, fl, lx, ly) { return fl ? [b.tx + ly, b.ty + lx] : [b.tx + lx, b.ty + ly]; }
-  function habOpen(state, b) { return !!b && !b.flooded && !b.ruin && fin(b.built, 1) >= 1 && fin(b.hp, 1) > 0.3; }
+  function habOpen(state, b) { return !!b && !b.flooded && !b.ruin && fin(b.built, 1) >= 1 && fin(b.hp, 1) > 0.3 && !(fin(b.upgradeDoneDay, -1) >= 0); }   // (movement and scale pass: not while it is rebuilt as the Grand Habitat: the site is under scaffolding, Roux is away)
   /** twelve students at the glass or on their way: nobody else is sent there this tick */
-  function habFull(b) { const h = X.hv.get(b.id); return !!h && h.total >= HB_MAX; }
+  function habFull(b) { const h = X.hv.get(b.id); return !!h && h.total >= habCells(b).max; }
+  /**
+   * movement and scale pass (S13): the standing cells of a habitat by its site. On the 3 × 3 site: two rows of four on the plaza, four on the path outside
+   * (12). On the Grand Habitat's larger site (w tiles a side) the plaza is deeper and longer: three rows along the glass (the timber deck, then the brick)
+   * and one on the path outside, w + 1 cells each (24 cells on 5 × 5; 20 visitors at once). Depths and offsets are tiles from the building's origin.
+   */
+  function habCells(b) {
+    const w = Math.min(b.w | 0, b.h | 0);
+    if (!(w > 3)) return { xs: HB_SPOT_X, out: HB_OUT_X, ys: HB_SPOT_Y, max: HB_MAX };
+    let c = HB_GRAND.get(w);
+    if (!c) { const ys = []; for (let y = 1.25; y <= w - 1.25 + 1e-6; y += 0.5) ys.push(y); c = { xs: [w - 1.25, w - 0.75, w - 0.25], out: w + 0.25, ys: ys, max: 20 }; HB_GRAND.set(w, c); }
+    return c;
+  }
+  const HB_GRAND = new Map();
   /** the path tile just outside the middle of the plaza edge (any walkable tile along it, else the generic door) */
   function habDoor(state, b) {
-    const fl = habFrontLeft(state, b), walk = state.tiles.walk, order = [1, 0, 2];
+    const fl = habFrontLeft(state, b), walk = state.tiles.walk, n = fl ? b.w | 0 : b.h | 0, order = [];
+    for (let q = 0, c = n >> 1; q < n; q++) { const k = c + ((q & 1) ? -((q + 1) >> 1) : (q >> 1)); order.push(k < 0 || k >= n ? q : k); }   // the middle of the plaza edge first, then outward (3 wide: 1, 0, 2)
     for (let q = 0; q < order.length; q++) { const k = order[q], x = fl ? b.tx + k : b.tx + b.w, y = fl ? b.ty + b.h : b.ty + k; if (x >= 0 && y >= 0 && x < W && y < H && walk[y * W + x] > 0) return y * W + x; }
     return doorTile(state, b);
   }
@@ -760,11 +811,11 @@
   function addHabitat(choices, door, base, nHab, hb) { const sh = habShare(hb), n = Math.max(1, Math.round(sh / (1 - sh) * base / Math.max(1, nHab))); for (let q = 0; q < n; q++) choices.push(door); }
   /** the standing cells [x, y, row, …] of a habitat, nearest the glass first (row 0 beside the wall, row 1 behind it, row 2 on the path tiles outside); plaza cells need a walkable tile just outside the plaza edge for the way out */
   function habSpots(state, b, fl) {
-    const out = [], rows = [HB_SPOT_X[0], HB_SPOT_X[1], HB_OUT_X];
-    for (let r = 0; r < 3; r++) for (let k = 0; k < HB_SPOT_Y.length; k++) {
-      const p = habWorld(b, fl, rows[r], HB_SPOT_Y[k]), tx = Math.floor(p[0]), ty = Math.floor(p[1]);
+    const out = [], C = habCells(b), rows = C.xs.concat([C.out]), last = rows.length - 1;
+    for (let r = 0; r <= last; r++) for (let k = 0; k < C.ys.length; k++) {
+      const p = habWorld(b, fl, rows[r], C.ys[k]), tx = Math.floor(p[0]), ty = Math.floor(p[1]);
       if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
-      if (r < 2) { const ox = fl ? tx : b.tx + b.w, oy = fl ? b.ty + b.h : ty; if (ox < 0 || oy < 0 || ox >= W || oy >= H || !(state.tiles.walk[oy * W + ox] > 0)) continue; }
+      if (r < last) { const ox = fl ? tx : b.tx + b.w, oy = fl ? b.ty + b.h : ty; if (ox < 0 || oy < 0 || ox >= W || oy >= H || !(state.tiles.walk[oy * W + ox] > 0)) continue; }
       else if (!standable(state, ty * W + tx)) continue;
       out.push(p[0], p[1], r);
     }
@@ -778,7 +829,7 @@
       const b = L[q];
       if (b.type !== 'tiger_habitat' || !habOpen(state, b) || habDoor(state, b) !== door) continue;
       const sp = habSpots(state, b, habFrontLeft(state, b)), n = sp.length / 3;
-      for (let r = 0; r < 3; r++) {
+      for (let r = 0; r < 4; r++) {
         let cnt = 0; for (let j = 0; j < n; j++) if (sp[j * 3 + 2] === r) cnt++;
         if (!cnt) continue;
         const s0 = (Math.imul(a.id + 1 + r * 977, 0x9E3779B1) >>> 12) % cnt;
@@ -893,7 +944,157 @@
     const cb = getBuilding(state, a.cls), at = cb ? doorTile(state, cb) : anchorTile(state, a.home), slot = Math.floor(cyc / PL.slotTicks) + calDay(state) * 7;
     return pickTileNear(tiles, at % W, (at / W) | 0, hashFrac((a.clique * 977 + slot) | 0, salt));
   }
-  const KIND = { class2: 0, library: 1, union: 2, rec: 3, greek: 4, dorm: 5, lawn: 6, oak: 7, front: 8, stroll: 9, habitat: 10 };
+  const KIND = { class2: 0, library: 1, union: 2, rec: 3, greek: 4, dorm: 5, lawn: 6, oak: 7, front: 8, stroll: 9, habitat: 10, place: 11, plant: 12 };
+  // ---------------------------------------------------------------------------
+  // movement and scale pass (S6): every building is somewhere to go. A row's `visit` (data.js) says what students do there (enter | shift: in through
+  // the door · gather: stand in front · look | watch | rest: stand at its edge, facing it), the most at once and the hours. One of the kinds of free
+  // time ("place") is a visit to one of them: picked by the row's pull × the hour × nearness × how long nobody has been (a building nobody has been to
+  // in a day pulls six times as hard as one in constant use), never past its cap. No agent is added: the visits come out of the same free time.
+  // ---------------------------------------------------------------------------
+  /** count who is on the way to or at each place (a.vb), once a tick */
+  function placeCounts(state) {
+    const tick = fin(state.tick, 0); if (X.placeTick === tick) return; X.placeTick = tick;
+    const L = X.places, A = state.agents; if (!X.placeIdx) X.placeIdx = new Map();
+    const idx = X.placeIdx; idx.clear();
+    for (let k = 0; k < L.length; k++) { L[k].n = 0; idx.set(L[k].b.id, k); }
+    for (let k = 0; k < A.length; k++) { const a = A[k]; if (a && a.vb >= 0 && a.state !== 'GONE') { const q = idx.get(a.vb); if (q !== undefined) L[q].n++; } }
+  }
+  /** a visit arrived: keep, per place, how much longer the walk is than needTo's straight-line estimate (1–6: wet ground, a long way round); placeWeight only offers the place to a student with that much time. A visit given up on the way (ok false: a storm, a gator) teaches nothing */
+  function placeLearn(a, ok) {
+    if (ok && a.vt0 >= 0) { const cur = X.placeSlow.get(a.vb) || 1, tick = fin(BSU.state && BSU.state.tick, a.vt0); X.placeSlow.set(a.vb, BSU.clamp(cur * 0.7 + 0.3 * (tick - a.vt0) / Math.max(8, fin(a.vest0, 8)), 1, 6)); }
+    a.vt0 = -1;
+  }
+  function placeOpen(state, b) { return !b.flooded && !b.ruin && !(fin(b.closedUntil, -1) > calDay(state)); }
+  /** ticks of walking from (tx, ty) to the nearest tile of building b (needBetween's estimate: 35 % detour at the mean of path and grass pace) */
+  function needTo(b, tx, ty) { const dx = Math.max(b.tx - tx, 0, tx - (b.tx + b.w - 1)), dy = Math.max(b.ty - ty, 0, ty - (b.ty + b.h - 1)); return (dx + dy) * 1.35 / ((SPEED_BY_CLASS[1] + SPEED_BY_CLASS[2]) * 0.5); }
+  /**
+   * how hard a place pulls right now for an agent at (tx, ty): 0 when it is full, closed, (outdoors) it rains, or the walk there plus a short stay does not
+   * fit before `until` (cycle ticks: the student's class, or the hour it turns for home) — a visit that would be cut short on the way is not started.
+   * `cb` = the hall of a class still to come (the walk on from the place to it comes off the time too).
+   */
+  function placeWeight(state, pl, part, tx, ty, out, tick, cyc, until, cb) {
+    if (pl.n >= pl.v.max || !placeOpen(state, pl.b)) return 0;
+    const b = pl.b, need = PL.needMult * needTo(b, tx, ty) * (X.placeSlow.get(b.id) || 1);   // (× what the walks there have really taken: wet ground, a long way round)
+    let due = until;
+    if (cb) due = Math.min(due, PL.classBy - PL.needMult * needTo(cb, b.tx + (b.w >> 1), b.ty + (b.h >> 1)));
+    if (cyc + need + PL.placeStay > due) return 0;
+    const seen = X.placeSeen.get(b.id), days = (seen === undefined ? 1e9 : Math.max(0, tick - seen)) / PL.placeFairTicks;
+    return pl.v.w * fin(pl.v.when[part], 1) / (1 + need / PL.placeReach) * (PL.placeFair[0] + Math.min(PL.placeFair[1], days * days * PL.placeFair[2])) * (pl.out ? out : 1);
+  }
+  /** the hour (cycle ticks) a student's free time ends: its class when that is still to come, else the walk home (schedule's own early-bird rule at Dusk) */
+  function freeUntil(state, a) {
+    if (a.assignedCycle && !a.reachedClass && !a.skipClass) return Math.min(a.classDue, PL.classBy);
+    return hashFrac(a.id, 0x6865 + calDay(state)) < PL.homeEarlyShare ? PHASE_START[SKY.DUSK] : PL.parts[3];
+  }
+  function sendPlace(state, a, pick, toTile, ticks) {
+    const b = pick.b, how = pick.v.how, tick = fin(state.tick, 0), tx = a.tx | 0, ty = a.ty | 0;
+    if (how === 'enter' || how === 'shift') setGoal(state, a, 'visit', b.id, 'plan');
+    else { setGoal(state, a, 'idle', validTile(toTile) ? toTile : pick.edges[BSU.rng.sim.int(pick.edges.length)], null); a.hang = how !== 'look'; }
+    a.vb = b.id; a.vhow = how; a.vt0 = tick; a.vest0 = Math.max(8, PL.needMult * needTo(b, tx, ty)); a.vest = ticks > 0 ? ticks : a.vest0; pick.n++;
+    X.placeSeen.set(b.id, tick); X.placeSent.set(b.id, (X.placeSent.get(b.id) || 0) + 1);
+  }
+  /** send `a` to a place: true when one was free and in reach. enter / shift go in through the door; the others walk to a path tile on its edge and stand there */
+  function goPlace(state, a, part, out, cyc) {
+    const L = X.places, n = Math.min(L.length, pickW.length), tx = a.tx | 0, ty = a.ty | 0, tick = fin(state.tick, 0), r = BSU.rng.sim;
+    placeCounts(state);
+    const toClass = a.assignedCycle && !a.reachedClass && !a.skipClass, cb = toClass ? getBuilding(state, a.cls) : null, until = freeUntil(state, a);
+    let sum = 0; for (let k = 0; k < n; k++) { const w = placeWeight(state, L[k], part, tx, ty, out, tick, cyc, until, cb); pickW[k] = w; sum += w; }
+    if (!(sum > 0)) return false;
+    let q = r.float() * sum, pick = L[n - 1];
+    for (let k = 0; k < n; k++) { q -= pickW[k]; if (q < 0) { pick = L[k]; break; } }
+    // the real walk (the route the student will use: searched now, cached for it): a place that turns out to be too far round (wet ground, a bayou with
+    // one bridge) is not set off for, and the next student allows that much longer for it (placeSlow)
+    const b = pick.b, door = pick.v.how === 'enter' || pick.v.how === 'shift', to = door ? doorTile(state, b) : pick.edges[r.int(pick.edges.length)];
+    const route = validTile(to) ? M.routeSync(state, agentTile(a), to, 'walk') : null, ticks = route ? routeTicks(state, route) : 1e9;
+    let due = until; if (cb) due = Math.min(due, PL.classBy - PL.needMult * needTo(cb, b.tx + (b.w >> 1), b.ty + (b.h >> 1)));
+    if (cyc + ticks + PL.placeStay > due) { X.placeSlow.set(b.id, BSU.clamp(Math.max(X.placeSlow.get(b.id) || 1, ticks / Math.max(8, PL.needMult * needTo(b, tx, ty))), 1, 6)); return false; }
+    sendPlace(state, a, pick, to, ticks);
+    return true;
+  }
+  /** ticks to walk a route at each tile's own pace (path, grass, wet ground, wading) */
+  function routeTicks(state, route) { let t = 0; const walk = state.tiles.walk; for (let k = 1; k < route.length; k++) t += 1 / (SPEED_BY_CLASS[walk[route[k]]] || SPEED_BY_CLASS[2]); return t; }
+  /**
+   * Dawn: the places nobody has been to for a day each get one student for the day (an errand: the shift at the pump station, the class trip to the
+   * treatment plant, the walk out to the statue), the longest-neglected first, at most PL.errandShare of the students. The student is the one nearest
+   * (it wakes there: its dorm); the errand is its first period today (it is not assigned to its ordinary class and is not in the attendance count),
+   * so it sets off at Dawn and has the whole day for the walk. The route is searched here (the agent then uses the same cached route): a place more
+   * than PL.errandMax ticks of real walking from every bed gets nobody that day, and one no route reaches gets nobody at all.
+   * This is what makes "every building has visitors" true on a campus too wide for a free-hour stroll; on a compact campus the free-time visits
+   * (goPlace) leave few errands to give out.
+   */
+  function assignErrands(state) {
+    refreshBuildingCaches(state);
+    const L = X.places, A = state.agents, tick = fin(state.tick, 0), cand = [];
+    let live = 0; for (let k = 0; k < A.length; k++) { const a = A[k]; if (!a) continue; a.errand = -1; a.errandTo = -1; if (present(a)) live++; }
+    placeCounts(state);
+    for (let k = 0; k < L.length; k++) {
+      const pl = L[k]; if (!placeOpen(state, pl.b) || pl.n >= pl.v.max) continue;
+      const seen = X.placeSeen.get(pl.b.id), idle = seen === undefined ? 1e9 : tick - seen;
+      if (idle >= PL.placeFairTicks) cand.push({ k: k, key: (pl.b.plant ? 0 : 1e10) + Math.min(idle, 1e9) + hashFrac(pl.b.id | 0, calDay(state)) });   // buildings before plants, the longest wait first, ties shuffled by the day
+    }
+    cand.sort(function (p, q) { return q.key - p.key; });
+    const cap = Math.min(cand.length, Math.ceil(live * PL.errandShare));
+    for (let c = 0; c < cap; c++) {
+      const pl = L[cand[c].k], b = pl.b, door = pl.v.how === 'enter' || pl.v.how === 'shift', to = door ? doorTile(state, b) : pl.edges[BSU.rng.sim.int(pl.edges.length)];
+      if (!validTile(to)) continue;
+      // the nearest student in a straight line; when its real walk is too long (a bayou in between), the nearest from another dorm, PL.errandTries times
+      let h0 = -9, h1 = -9;
+      for (let t = 0; t < PL.errandTries; t++) {
+        let best = null, bn = 1e9;
+        for (let k = 0; k < A.length; k++) {
+          const a = A[k]; if (!present(a) || a.errand >= 0 || a.home === h0 || a.home === h1 || a.arrival || a.aboard || a.state === 'SHELTER' || a.state === 'BUS' || a.state === 'FLEE') continue;
+          const need = needTo(b, a.tx | 0, a.ty | 0);
+          if (need < bn) { bn = need; best = a; }
+        }
+        if (!best || bn * 0.55 > PL.errandMax) break;   // (0.55: a straight line all on paths; farther than that no route is short enough)
+        const route = M.routeSync(state, agentTile(best), to, 'walk'), ticks = route ? routeTicks(state, route) : 1e9;
+        if (ticks <= PL.errandMax) { best.errand = b.id; best.errandTo = to; best.errandTicks = ticks; break; }
+        if (t === 0) h0 = best.home; else h1 = best.home;
+      }
+    }
+  }
+  /** Dawn, for the student holding an errand: off to it now (schedule). False when the place has closed or filled since */
+  function startErrand(state, a) {
+    const id = a.errand, to = a.errandTo; a.errand = -1; a.errandTo = -1;
+    placeCounts(state);
+    const q = X.placeIdx.get(id), pl = q === undefined ? null : X.places[q];
+    if (!pl || !placeOpen(state, pl.b) || pl.n >= pl.v.max) return false;
+    const wasIn = a.inside;
+    sendPlace(state, a, pl, to, a.errandTicks);
+    a.classes = 1; a.errandDay = calDay(state);
+    if (wasIn && a.state === 'WALK') { a.inside = true; a.hold = 1 + Math.floor(hashFrac(a.id, 0x6572) * PL.errandWake); a.holdIn = true; }   // they leave the dorm over a few ticks, not as one column
+    return true;
+  }
+  /** who is at building `id` now and who is on the way: {here, coming} (the card's live line; a scan of the agents, so call it at card rate) */
+  M.visitorsAt = function (state, id) {
+    const out = { here: 0, coming: 0 };
+    try {
+      const A = state.agents, b = getBuilding(state, id); if (!b) return out;
+      for (let k = 0; k < A.length; k++) {
+        const a = A[k]; if (!a || a.state === 'GONE' || a.arrival || a.aboard) continue;
+        if (a.inside) { const at = (a.target >= 0 && a.goal !== 'idle' && a.goal !== 'tile') ? a.target : a.home; if (at === id) out.here++; continue; }
+        const moving = a.state === 'WALK' || a.state === 'FLEE' || a.state === 'WADE';
+        if (a.vb === id || a.view === id) { if (moving && !a.approach) out.coming++; else out.here++; continue; }
+        if (moving) { if (a.target === id && (a.goal === 'class' || a.goal === 'dining' || a.goal === 'visit' || a.goal === 'library' || a.goal === 'home' || a.goal === 'poboy')) out.coming++; continue; }
+        if (state.tiles.owner[agentTile(a)] === id) out.here++;   // on its own ground (a lawn)
+      }
+    } catch (e) { BSU.error('agents', 'visitorsAt', e); }
+    return out;
+  };
+  /**
+   * what students do at building `id`, for its card: {how, to, text ("Students come here to …"), max, reachable, here, coming, tracked}.
+   * reachable = a path, road or boardwalk touches its edge; without one nobody comes and `text` says so.
+   */
+  M.visitInfo = function (state, id) {
+    try {
+      const b = getBuilding(state, id), row = b && catalogRow(b.type), v = row && row.visit;
+      if (!b || !v) return null;
+      const reach = accessEdges(state, b).length > 0, vis = M.visitorsAt(state, id), done = isComplete(b);
+      const text = !done ? (b.ruin ? 'A ruin: nobody comes.' : 'Once it is built, students will come here to ' + v.to + '.')
+        : (reach ? 'Students come here to ' + v.to + '.' : 'No path touches it, so no students come by. Lay a path to its edge and they will come to ' + v.to + '.');
+      return { how: v.how, to: v.to, text: text, max: b.type === 'tiger_habitat' ? habCells(b).max : v.max, reachable: reach, here: vis.here, coming: vis.coming, tracked: done && reach };
+    } catch (e) { BSU.error('agents', 'visitInfo', e); return null; }
+  };
   const KIND_NAMES = Object.keys(KIND), optK = new Int8Array(16), optW = new Float64Array(16);
   /** free time: pick a kind of place by the hour's weights among what this campus has, then the place itself; false when the campus offers nothing yet */
   function leisure(state, a, ctx, part) {
@@ -913,6 +1114,7 @@
     if (Hc.pathTiles.length) add(KIND.stroll, Wt.stroll[part] * out);
     let nh = 0; for (let k = 0; k < Hc.idle.length; k++) { const ib = Hc.idle[k]; if (ib.type === 'tiger_habitat' && habOpen(state, ib) && !habFull(ib)) nh++; }
     if (nh && sum > 0) { const sh = habShare(); add(KIND.habitat, sum * sh / (1 - sh) * out); }   // habitat pass: its share of the strolls, by its happiness effect
+    if (X.places.length) add(KIND.place, Wt.place[part] * Math.min(1, X.places.length / PL.placeFull));   // S6: a visit to one of the campus's buildings
     if (!n) return false;
     let q = r.float() * sum, kind = optK[n - 1];
     for (let k = 0; k < n; k++) { q -= optW[k]; if (q < 0) { kind = optK[k]; break; } }
@@ -928,11 +1130,12 @@
       case KIND.oak: tile = before ? pickTileNear(Hc.oakTiles, tx, ty, r.float()) : cliqueTile(state, a, Hc.oakTiles, ctx.cyc, 0x6f61); break;
       case KIND.front: tile = before ? pickTileNear(Hc.fronts, tx, ty, r.float()) : cliqueTile(state, a, Hc.fronts, ctx.cyc, 0x6672); break;
       case KIND.stroll: tile = pickTileNear(Hc.pathTiles, tx, ty, r.float()); break;
+      case KIND.place: if (goPlace(state, a, part, out, ctx.cyc)) return true; tile = Hc.pathTiles.length ? pickTileNear(Hc.pathTiles, tx, ty, r.float()) : -1; break;   // every place full or shut: a stroll
       case KIND.habitat: { let pick = r.int(nh); for (let k = 0; k < Hc.idle.length; k++) { const ib = Hc.idle[k]; if (ib.type === 'tiger_habitat' && habOpen(state, ib) && !habFull(ib) && pick-- === 0) { tile = habDoor(state, ib); break; } } break; }
       default: break;
     }
     if (b) { setGoal(state, a, 'visit', b.id, 'plan'); return true; }
-    if (tile >= 0) { setGoal(state, a, 'idle', tile, null); a.strolling = kind === KIND.stroll; a.hang = kind === KIND.lawn || kind === KIND.oak || kind === KIND.front; return true; }
+    if (tile >= 0) { setGoal(state, a, 'idle', tile, null); a.strolling = kind === KIND.stroll || kind === KIND.place; a.hang = kind === KIND.lawn || kind === KIND.oak || kind === KIND.front; return true; }
     return false;
   }
   /** Night: home, or the Library / Union for the night owls (three times as many in finals week) */
@@ -1033,6 +1236,7 @@
         a.clique = (Math.max(0, a.cls) * 31 + Math.floor(hashFrac(a.id, 0x636c) * PL.cliquesPerClass)) | 0;
         a.skipClass = ctx.sickShare > 0 && ((a.id * 37) % 100) < ctx.sickShare * 100;
         if (a.skipClass) { a.early = false; a.lateSet = false; homeGoal(state, a); a.state = 'IDLE'; return; }
+        if (a.errand >= 0 && startErrand(state, a)) { a.early = false; a.lateSet = false; a.late = false; return; }   // S6: today's first period is at the building nobody has been to (assignErrands)
         if (a.early && (a.goal === 'class' || a.goal === 'poboy') && a.state === 'WALK') { a.early = false; a.lateSet = false; a.classes = 1; if (a.goal === 'class') { a.assignedCycle = true; X.assigned++; } return; }   // set off before Dawn (leave-earlier): counted now, route kept
         a.early = false;
         if (!a.lateSet) a.late = isLate(state, a);
@@ -1071,7 +1275,7 @@
         refreshBuildingCaches(state);
         if (ctx.watch || (Hc.union.length > 0 && (calDay(state) % P.zydecoEvery) === 0)) { const d = duskSpot(state, a, r, ctx.watch); setGoal(state, a, d.goal, d.target, null); return; }
         if (a.goal === 'home' || a.goal === 'library') return;
-        if (hashFrac(a.id, 0x6865 + calDay(state)) < PL.homeEarlyShare && !(a.goal === 'dining' && !a.inside)) { homeGoal(state, a); return; }   // the early birds turn for home; the rest stay out until Night
+        if (hashFrac(a.id, 0x6865 + calDay(state)) < PL.homeEarlyShare && !(a.goal === 'dining' && !a.inside) && !(a.vb >= 0 && a.vt0 >= 0)) { homeGoal(state, a); return; }   // the early birds turn for home (not one still on its way to a visit); the rest stay out until Night
         if (a.goal === 'class' || unplanned(a, false)) planNext(state, a, ctx);
         return;
       }
@@ -1120,6 +1324,8 @@
       if (g && !g.announced) { g.announced = true; emit(EV.AGENT_ARRIVE, { count: g.count, kind: g.kind }); }
     }
     a.waveUntil = -1;
+    if (a.vb >= 0 && a.vt0 >= 0) placeLearn(a, true);
+    if (a.target >= 0 && a.goal !== 'idle' && a.goal !== 'tile' && a.target < state.buildings.length) X.placeSeen.set(a.target, fin(state.tick, 0));   // S6: somebody has just been to this building (class, a meal, home): the place kind's fairness reads it
     switch (a.goal) {
       case 'class':
         if (!a.reachedClass && a.target === a.cls) { a.reachedClass = true; a.classDue = 1e9; if (a.assignedCycle) X.reached++; }   // counted on arrival at the door of the day's FIRST class, before any dwell outside
@@ -1150,7 +1356,8 @@
       }
       case 'visit':   // campus life pass: the Union, the Library, the Rec Center, Greek Row, the dorm room: a while inside (some stand on the steps first), then the plan again
         a.next = 'plan';
-        if (!startLinger(state, a, ctx)) { a.inside = true; a.state = 'IDLE'; a.waitTicks = insideTicks(a, PL.inside); }
+        if (a.vhow === 'shift') { a.inside = true; a.state = 'IDLE'; a.waitTicks = insideTicks(a, PL.shift); }   // S6: a work shift at a utility: straight in, and longer
+        else if (!startLinger(state, a, ctx)) { a.inside = true; a.state = 'IDLE'; a.waitTicks = insideTicks(a, PL.inside); }
         break;
       case 'home': case 'library': case 'shelter':
         a.inside = true; a.state = a.goal === 'shelter' ? 'SHELTER' : 'IDLE'; a.next = null;
@@ -1191,7 +1398,7 @@
       if (a.state !== 'IDLE' || a.inside || !ctx || ctx.advisory || ctx.watch || state.setPiece || (state.sports && state.sports.game) || X.sheltering || X.evacuating) return;
       if (ctx.phase === SKY.NIGHT) { nightGoal(state, a); return; }
       const due = a.assignedCycle && !a.reachedClass && ctx.cyc >= a.classDue;
-      if (a.view < 0 && !a.strolling && !due && BSU.rng.sim.chance(PL.stayShare)) { setGoal(state, a, 'idle', agentTile(a), null); return; }   // (off the habitat's plaza always: it is not walkable ground)
+      if (a.view < 0 && !a.strolling && !due && BSU.rng.sim.chance(PL.stayShare)) { const vb = a.vb, vh = a.vhow; setGoal(state, a, 'idle', agentTile(a), null); a.vb = fin(vb, -1); a.vhow = vh || ''; return; }   // (off the habitat's plaza always: it is not walkable ground; a visitor who stays is still that building's visitor)
       planNext(state, a, ctx);
       return;
     }
@@ -1233,9 +1440,9 @@
       X.cellNext[k] = X.cellHead[t]; X.cellHead[t] = k + 1;
       const hid = a.view >= 0 ? a.view : ((a.goal === 'idle' && a.state === 'WALK' && a.target >= 0) ? X.hdoor.get(a.target) : undefined);   // viewing, or on the way
       if (hid !== undefined) {
-        let h = X.hv.get(hid); if (!h) { h = { n: 0, x: new Float32Array(16), y: new Float32Array(16), total: 0 }; X.hv.set(hid, h); }
+        let h = X.hv.get(hid); if (!h) { h = { n: 0, x: new Float32Array(32), y: new Float32Array(32), total: 0 }; X.hv.set(hid, h); }
         h.total++;
-        if (a.view >= 0 && !a.approach && a.state === 'IDLE' && h.n < 16) { h.x[h.n] = a.tx; h.y[h.n] = a.ty; h.n++; }
+        if (a.view >= 0 && !a.approach && a.state === 'IDLE' && h.n < 32) { h.x[h.n] = a.tx; h.y[h.n] = a.ty; h.n++; }
       }
       if (a.approach && a.spotX >= 0) X.occ[Math.floor(a.spotY * inv) * X.occW + Math.floor(a.spotX * inv)] = X.occGen;
       else if (a.state === 'IDLE' || a.state === 'SIT' || a.state === 'CHEER') X.occ[Math.floor(a.ty * inv) * X.occW + Math.floor(a.tx * inv)] = X.occGen;
@@ -1298,6 +1505,7 @@
     a.approach = false; a.spotX = -1; a.spotY = -1; a.view = -1;
     if (a.goal === 'idle' && a.target === i && claimHabitatSpot(state, a, i)) { a.sitPlan = false; return; }   // habitat pass: a place at the glass
     if (claimSpot(state, a, i)) a.approach = Math.abs(a.spotX - a.tx) + Math.abs(a.spotY - a.ty) > 0.02;
+    if (!a.approach && a.vb >= 0) facePlace(state, a);
     a.sitPlan = false;
     if (canSit && a.state === 'IDLE' && !(ctx && (ctx.rain || ctx.advisory)) && state.tiles.surface[i] === BSU.SURF.NONE && depthAt(state, i) < 0.05 && BSU.rng.sim.chance(PM.sitShare)) a.sitPlan = true;
   }
@@ -1319,8 +1527,18 @@
     if (dist >= len) { a.tx = a.spotX; a.ty = a.spotY; finishApproach(state, a, ctx); }
     return true;
   }
+  /** S6: a visitor who stands at a building's edge turns to face it */
+  function facePlace(state, a) {
+    if (!(a.vb >= 0) || a.inside) return;
+    let b = getBuilding(state, a.vb);
+    if (!b && a.vb >= PLANT_ID0 && X.placeIdx) { const q = X.placeIdx.get(a.vb); b = q === undefined || !X.places[q] ? null : X.places[q].b; }   // a planted tree
+    if (!b) return;
+    const dx = b.tx + b.w / 2 - a.tx, dy = b.ty + b.h / 2 - a.ty; if (dx * dx + dy * dy < 0.01) return;
+    a.hd = Math.atan2(dy, dx); a.dir = M.dirOf(dx, dy);
+  }
   function finishApproach(state, a, ctx) {
     a.approach = false;
+    if (a.vb >= 0 && !a.enter) facePlace(state, a);
     if (a.enter) { a.enter = false; a.inside = true; a.waitTicks = insideTicks(a, a.goal === 'visit' ? PL.inside : PL.classTicks); a.spotX = -1; a.spotY = -1; return; }
     if (a.sitPlan) { a.sitPlan = false; if (a.state === 'IDLE') a.state = 'SIT'; }
   }
@@ -1558,7 +1776,7 @@
     else if (a.state === 'SIT' && !moving) a.anim = 'sit';
     else if (a.state === 'WADE' || (moving && inWater)) a.anim = 'splash';
     else if (moving) a.anim = a.prop === 'umbrella' ? 'umbrella' : (a.prop === 'foam' ? 'foam' : (a.prop === 'beads' ? 'beads' : (a.prop === 'tube' ? 'tube' : 'walk')));
-    else a.anim = (a.view >= 0 && !a.approach && a.state === 'IDLE') ? habitatPose(state, a, ctx) : 'idle';
+    else a.anim = ((a.view >= 0 || (a.vb >= 0 && (a.vhow === 'look' || a.vhow === 'watch'))) && !a.approach && !a.inside && a.state === 'IDLE') ? habitatPose(state, a, ctx) : 'idle';   // (S6: a picture of the statue, binoculars at the rookery, a wave at practice)
     a.frame = moving ? (a.frame + 1) & 1023 : (ctx.tick >> 3) & 1023;
   }
   function samplePresent(state, a, ctx) {
@@ -2090,6 +2308,7 @@
       const sp = state.setPiece ? state.setPiece.kind : null;
       const phaseChanged = ctx.phase !== X.lastPhase || game !== X.lastGame || sp !== X.lastSetPiece;
       if (phaseChanged) {
+        if (ctx.phase === SKY.DAWN && X.lastPhase !== SKY.DAWN && !game && !sp) guard('errands', function () { assignErrands(state); });   // S6: before the day's plans are made
         if (ctx.phase === SKY.DAWN && X.lastPhase !== SKY.DAWN) { X.assigned = 0; X.reached = 0; X.served.clear(); X.skips = 0; X.turnedAway = 0; for (let k = 0; k < A.length; k++) if (A[k]) A[k].hungry = false; }   // P6: every kitchen's count and every skipped lunch start over at Dawn
         if (ctx.phase === SKY.DUSK && X.lastPhase !== SKY.DUSK && X.lastPhase !== -1) X.lastAttendance = X.assigned ? X.reached / X.assigned : 1;
         if (ctx.phase === SKY.DUSK && X.lastPhase !== SKY.DUSK) X.poboyRuns.clear();   // the morning's Po'boy runs are counted from the leave-earlier window before Dawn
@@ -2180,6 +2399,8 @@
 
   /** test hooks (functions only, D46): route-cache / queue inspection */
   M._debug = {
+    placeWeights: function (state, agentId, cyc, part) { refreshBuildingCaches(state); placeCounts(state); const a = state.agents[agentId], toClass = a.assignedCycle && !a.reachedClass && !a.skipClass, cb = toClass ? getBuilding(state, a.cls) : null, until = toClass ? Math.min(a.classDue, PL.classBy) : (hashFrac(a.id, 0x6865 + calDay(state)) < PL.homeEarlyShare ? PHASE_START[SKY.DUSK] : PL.parts[3]); return { until: until, toClass: toClass, list: X.places.map(function (pl) { return { type: pl.b.type, w: placeWeight(state, pl, part, a.tx | 0, a.ty | 0, 1, fin(state.tick, 0), cyc, until, cb), need: needTo(pl.b, a.tx | 0, a.ty | 0) }; }) }; },
+    places: function (state) { refreshBuildingCaches(state); placeCounts(state); return { places: X.places.map(function (p) { return { id: p.b.id, type: p.b.type, how: p.v.how, max: p.v.max, n: p.n, edges: p.edges.length, sent: X.placeSent.get(p.b.id) || 0 }; }), plantTiles: X.plantTiles.slice() }; },   // S6: the buildings students visit now, and the path tiles beside planted trees
     cacheSize: function () { return X.routeCache.size; },
     cacheHas: function (from, to, grid) { return X.routeCache.has(routeKey(from, to, grid || 'walk')); },
     queueSize: function () { return X.queue.length; },
@@ -2190,7 +2411,7 @@
     // habitat pass (tests): the share of idle strolls a habitat draws, n idle picks, and a habitat's front / door / standing cells ([x, y, row, …])
     habShare: function () { return habShare(); },
     idleTargets: function (state, n) { const out = [], a = state.agents[0]; for (let k = 0; k < n; k++) out.push(idleSpot(state, a, BSU.rng.sim, false)); return out; },
-    habitat: function (state, id) { const b = getBuilding(state, id); if (!b) return null; const fl = habFrontLeft(state, b); return { fl: fl, door: habDoor(state, b), spots: habSpots(state, b, fl), max: HB_MAX, spotX: HB_SPOT_X.slice(), spotY: HB_SPOT_Y.slice(), outX: HB_OUT_X }; }
+    habitat: function (state, id) { const b = getBuilding(state, id); if (!b) return null; const fl = habFrontLeft(state, b); const C = habCells(b); return { fl: fl, door: habDoor(state, b), spots: habSpots(state, b, fl), max: C.max, spotX: Array.from(C.xs), spotY: Array.from(C.ys), outX: C.out }; }
   };
 
   // ---------------------------------------------------------------------------
@@ -2348,6 +2569,7 @@
         // three agents stranded on an island
         for (let k = 7; k < 10; k++) { const t = BSU.idx(3 + k, 50); const a = s.agents[k]; a.tx = ((t % W)) + 0.5; a.ty = (((t / W) | 0)) + 0.5; a.lastTile = t; for (let y = 48; y <= 52; y++) for (let x = 5; x <= 15; x++) s.tiles.walk[BSU.idx(x, y)] = 0; s.tiles.walk[t] = 2; }
         s.tick = 0;
+        refreshBuildingCaches(s); for (let k = 0; k < X.places.length; k++) X.placeSeen.set(X.places[k].b.id, 0);   // (no errand today: one of ten would have its first period at a building nobody has been to, and this block counts the hall's ten)
         run(s, 180, false);   // Dawn → Day → Golden → Dusk (175)
         const ca = M.classAttendance(s);
         A(Math.abs(ca - 0.7) < 1e-9, 'classAttendance 7/10 = ' + ca + ' counters ' + JSON.stringify(M._debug.counters()));

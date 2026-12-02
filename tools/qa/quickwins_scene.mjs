@@ -84,9 +84,12 @@ console.log('== Fill Land: findable, and the wet-ground refusal names it');
 const fl = await g.eval(`(function () {
   var r = BSU.data.catalog.dredge_fill, hits = {};
   ['terraform', 'fill', 'raise ground', 'dredge'].forEach(function (q) { var hay = (r.name + ' ' + r.keywords + ' ' + r.blurb + ' ' + r.desc).toLowerCase(); hits[q] = q.split(' ').every(function (w) { return hay.indexOf(w) >= 0; }); });
-  var s = BSU.state, T = BSU.TILE || {}, marsh = -1; for (var i = 0; i < s.tiles.type.length; i++) if (s.tiles.type[i] === BSU.T.MARSH && s.tiles.owner[i] < 0) { var x = i % BSU.MAP.W, y = (i / BSU.MAP.W) | 0; if (/Fill Land/.test(BSU.buildings.canPlace(s, 'road', x, y, { ignoreCash: true }).reason || '')) { marsh = i; break; } }
-  var q = marsh >= 0 ? BSU.buildings.canPlace(s, 'road', marsh % BSU.MAP.W, (marsh / BSU.MAP.W) | 0, { ignoreCash: true }) : null;
-  return { name: r.name, hits: hits, tile: marsh, reason: q && q.reason, unlock: r.unlock, cost: r.cost };
+  // movement and scale pass (S2): a road on marsh is no longer refused (the refusal named Fill Land): it is laid on pilings. Fill Land is still named
+  // where a player reads about marsh: the needs-line of every building's card. The tile: the first marsh tile of the player's land that takes a road
+  var s = BSU.state, marsh = -1;
+  for (var i = 0; i < s.tiles.type.length && marsh < 0; i++) if (s.tiles.type[i] === BSU.T.MARSH && s.tiles.owner[i] < 0 && !(s.tiles.flags[i] & BSU.FLAG.DRAINED)) { var q0 = BSU.buildings.canPlace(s, 'road', i % BSU.MAP.W, (i / BSU.MAP.W) | 0, { ignoreCash: true }); if (q0.ok) marsh = i; }
+  var rq = marsh >= 0 ? BSU.buildings.canPlace(s, 'road', marsh % BSU.MAP.W, (marsh / BSU.MAP.W) | 0, { ignoreCash: true }) : null;
+  return { name: r.name, hits: hits, tile: marsh, road: rq && { ok: rq.ok, piled: !!rq.piled, cost: rq.cost, reason: rq.reason || '' }, needs: BSU.data.requirements.marsh.text, unlock: r.unlock, cost: r.cost };
 })()`);
 console.log('  ' + JSON.stringify(fl));
 must(fl.name === 'Fill Land' && Object.values(fl.hits).every(Boolean), 'Fill Land is found by terraform / fill / raise ground / dredge');
@@ -98,16 +101,17 @@ await shot('4-search-terraform');
 await g.eval(`(BSU.ui.searchBuildings(''), BSU.ui.closeBuildMenu(), true)`); await g.clearUi();
 if (fl.tile >= 0) {
   const tx = fl.tile % 96, ty = (fl.tile / 96) | 0;
-  must(/Fill Land/.test(fl.reason || ''), 'a road on marsh is refused with a line naming Fill Land (' + fl.reason + ')');
+  must(!!fl.road && fl.road.ok && fl.road.piled, 'a road on marsh is laid on pilings (it was refused with a line naming Fill Land): ' + JSON.stringify(fl.road));
+  must(/Fill Land/.test(fl.needs || ''), 'the marsh needs-line on a building card names Fill Land (' + fl.needs + ')');
   await g.eval(`(BSU.ui.selectTool(BSU.state, 'road'), true)`); await g.panToTile(tx, ty); await g.settleCamera();
   const p = await g.tilePx(tx, ty);
   await g.eval(`(BSU.ui.pointer('move', ${p.x}, ${p.y}, 0, {}), true)`); await sleep(500);
   const label = await g.eval(`(function () { var e = document.getElementById('ghost-label'); return e ? e.innerText : ''; })()`);
   console.log('  ghost label: ' + label.replace(/\n/g, ' / '));
-  must(/Fill Land/.test(label), 'the ghost label of a road held over marsh names Fill Land');
-  await shot('5-refusal-fill-land');
+  must(/on pilings/.test(label), 'the ghost label of a road held over marsh reads "on pilings"');
+  await shot('5-marsh-road-on-pilings');
   await g.eval(`(BSU.ui.selectTool(BSU.state, null), true)`);
-} else must(false, 'a marsh tile exists to refuse a building on');
+} else must(false, 'a marsh tile of the player\'s land takes a road');
 
 // ---- the campus for everything else
 await g.cash(1e10); await g.unlockAll();

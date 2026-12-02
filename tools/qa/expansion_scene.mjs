@@ -79,19 +79,32 @@ console.log('== the seven upgradeable buildings, before and after, side by side'
 await g.eval(`(function () { for (var k = 0; k < 8; k++) { var s = BSU.land.sections(BSU.state).filter(function (x) { return x.forSale && !x.owned; }); if (!s.length) break; BSU.headless.charter(s[0].id, true); } return true; })()`);   // more ground for the pairs
 const pairs = await g.eval(`(function () {
   var s = BSU.state, B = BSU.buildings, out = {}, ids = ${JSON.stringify(SEVEN)}, W = BSU.MAP.W, Hh = BSU.MAP.H, F = s.plot.founders;
-  function near(id, cx, cy, maxD) {   // the legal anchor nearest (cx, cy) within maxD tiles
-    var best = null, bd = 1e9;
+  // movement and scale pass (S13): a tier may have its own, larger footprint (the Grand Habitat's 5 × 5), and its upgrade needs that ground free:
+  // the building to be upgraded is given open ground all round (room tiles: nothing owned, nothing paved), and the quote is asked before it stays
+  function open(x0, y0, x1, y1) { for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) { if (x < 0 || y < 0 || x >= W || y >= Hh) return false; var i = y * W + x; if (s.tiles.owner[i] >= 0 || s.tiles.surface[i] !== 0) return false; } return true; }
+  function near(id, cx, cy, maxD, room, skip) {   // the legal anchor nearest (cx, cy) within maxD tiles
+    var best = null, bd = 1e9, r = BSU.data.catalog[id];
     for (var y = 3; y < Hh - 3; y++) for (var x = 3; x < W - 3; x++) {
       var d = Math.abs(x - cx) + Math.abs(y - cy); if (d >= bd || d > maxD) continue;
+      if (skip && skip[y * W + x]) continue;
+      if (room && !open(x - room, y - room, x + r.w - 1 + room, y + r.h - 1 + room)) continue;
       var q = B.canPlace(s, id, x, y, { rot: 0, ignoreCash: true }); if (q && q.ok) { best = { x: x, y: y }; bd = d; }
     }
     return best;
   }
-  ids.forEach(function (id) {
+  function roomOf(id) { var r = BSU.data.catalog[id], m = 0; if (B.tierDims && r.tiers) r.tiers.forEach(function (t) { var d = B.tierDims(id, t.tier); m = Math.max(m, d.w - r.w, d.h - r.h); }); return m; }
+  // (the rows that need room for a larger tier go last, so no later pair is laid on the ground their upgrade will take)
+  ids.slice().sort(function (p, q) { return roomOf(p) - roomOf(q); }).forEach(function (id) {
     var sp = near(id, F.tx, F.ty, 200); if (!sp) { out[id] = { ok: false, reason: 'no spot' }; return; }
     var a = B.place(s, id, sp.x, sp.y, { rot: 0 }); if (!a.ok) { out[id] = { ok: false, reason: a.reason }; return; }
-    var A = B.get(s, a.id), sp2 = near(id, A.tx + A.w + 3, A.ty, 26);
-    var got = sp2 ? B.place(s, id, sp2.x, sp2.y, { rot: 0 }) : null;
+    var A = B.get(s, a.id), room = roomOf(id), skip = {}, got = null;
+    for (var t = 0; t < (room ? 12 : 1); t++) {
+      var sp2 = near(id, A.tx + A.w + 3 + room, A.ty, room ? 40 : 26, room, skip); if (!sp2) break;
+      got = B.place(s, id, sp2.x, sp2.y, { rot: 0 }); if (!got.ok || !room) break;
+      var Bb = B.get(s, got.id), was = Bb.built; Bb.built = 1; var uq = B.upgradeQuote(s, got.id); Bb.built = was;
+      if (!uq.site || uq.site.ok) break;
+      B.remove(s, got.id, 'qa'); skip[sp2.y * W + sp2.x] = 1; got = null;   // its own tie path, or the ground, is in the way of the larger site: the next spot
+    }
     out[id] = got && got.ok ? { ok: true, a: a.id, b: got.id } : { ok: false, reason: 'no neighbour spot' };
   });
   return out;

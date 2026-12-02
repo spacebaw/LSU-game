@@ -48,7 +48,7 @@
     LAND: 0, PATH: 1, ROAD: 2, BOARDWALK: 3, LEVEE: 4, CANAL: 5, FENCE: 6, PRESERVE: 7, NEAR_WATER: 8, TOUCH_MARSH_BAYOU: 9,
     TOUCH_CANAL_WATER: 10, CYPRESS: 11, MARSH_OR_PRESERVE: 12, BARRIER: 13, RESTORE: 14, UPGRADE: 15, BRIDGE: 16, FILL: 17
   });   // catalog placeRule (BRIDGE: bridge pass — water-only drag, both ends on land; FILL: L3 Dredge & fill — Marsh only, chartered land, ≥ 3 tiles from a Preserve)
-  BSU.SPR = freeze({ NIGHT: 1, DAMAGED: 2, PILINGS: 4, SCAFFOLD: 8, RUIN: 16, TIER_SHIFT: 5, TIER_MASK: 3 << 5, BOARDED: 128, FRONT_L: 256, FLOODED: 512 });   // FLOODED (art pass B3): waterline stain + sandbags; render.variantOf sets it from b.flooded   // building sprite variant bits (D17); FRONT_L = entrance (door, walk, lamps) on the SW face (design pass)
+  BSU.SPR = freeze({ NIGHT: 1, DAMAGED: 2, PILINGS: 4, SCAFFOLD: 8, RUIN: 16, TIER_SHIFT: 5, TIER_MASK: 3 << 5, BOARDED: 128, FRONT_L: 256, FLOODED: 512, COMPACT: 1024 });   // COMPACT (movement and scale pass): the building stands on the smaller footprint it had before its row / tier grew (row.compact, or the row's own under a tier that has one): painted at that size   // FLOODED (art pass B3): waterline stain + sandbags; render.variantOf sets it from b.flooded   // building sprite variant bits (D17); FRONT_L = entrance (door, walk, lamps) on the SW face (design pass)
 
   // The 43 catalog ids in GDD §0.3 row order (BSU.B_ORDER[n-1] is row n) + row 44 'bridge' (bridge pass) + rows 45 'bunkhouse' / 46 'suites' (housing tiers pass, PLAN_V2 P7) + row 47 'dredge_fill' (L3: Dredge & fill, Swamp tab after the canal) + row 48 'road_bridge' (water pass: the Road Bridge, Paths tab after the road).
   BSU.B_ORDER = freeze([
@@ -746,8 +746,15 @@
         //         morning midday afternoon evening
         weights: {
           class2: [2, 1, 2, 0], library: [1, 1, 2, 1.5], union: [1, 2, 2, 3], rec: [1, 1, 3, 2], greek: [0, 0, 1, 3], dorm: [1.5, 0.5, 1, 2.5],
-          lawn: [3, 4, 5, 5], oak: [2, 2, 3, 3], front: [2, 2, 2, 3], stroll: [1, 1, 1, 1.5]
+          lawn: [3, 4, 5, 5], oak: [2, 2, 3, 3], front: [2, 2, 2, 3], stroll: [1, 1, 1, 1.5],
+          place: [6, 6, 7, 6]   // movement and scale pass (S6): a visit to one of the campus's buildings, or a planted tree beside a path (data.js `visit`)
         },
+        placeFull: 6,                        // S6: the place kind weighs in full once the campus has this many places to visit (one statue does not draw a seventh of all free time)
+        placeReach: 60, placeStay: 20,       // …a place whose walk takes n ticks weighs 1 / (1 + n / placeReach) (60 ticks is about 12 tiles), and a visit is only started when the walk and placeStay ticks there fit before the student's class or the walk home
+        placeFair: [0.3, 60, 4], placeFairTicks: 300,   // …× (0.3 + min(60, 4 × days²)) for the days (of 300 ticks) since anybody was there: ×0.3 a moment after a visit, ×4.3 after a day, ×16 after two, ×60 after four. A building left alone soon out-pulls a busy one, so every building gets its visitors
+        plantPlaces: 24,                     // at most this many planted trees and shrubs are places at once (a campus of two hundred oaks does not swallow the visits)
+        errandShare: 0.1, errandMax: 165, errandWake: 12, errandTries: 3,   // Dawn: each place nobody has been to for a day gets one student for the day (the nearest; its first period is there, not in its hall), at most this share of the students, when the real walk is at most errandMax ticks (about 36 tiles of path: there before Night); they leave over errandWake ticks; a student whose way round is too long is passed over for the nearest from another dorm, errandTries times
+        shift: [120, 240],                   // ticks inside on a work shift at a utility (24–48 s at 1×)
         rainOutdoor: 0.1                     // in rain the outdoor kinds (lawn, oak, front, stroll) weigh this much
       },
       offscreenRate: 4, offscreenMargin: 4,  // §7
@@ -774,9 +781,9 @@
       autoTieMax: 12,                        // §3.6 access, paths pass (was connectorMax 4): a placement — a path-adjacency building or the end of a path / road / boardwalk drag — up to this many tiles from the network lays its own gravel tie (a boardwalk over water), charged and undone with it
       tieSnap: 2,                            // paths pass: a drag whose last tile is within this many tiles of the network snaps onto it in the drag's own material
       crossTieMax: 6,                        // crossings pass: a water crossing (road bridge, Pedestrian Bridge, boardwalk) ties BOTH banks; the bank that does not carry the campus tie reaches this many tiles to the nearest path / road / boardwalk / bridge, connected to campus or not
-      roadBridgeMaxSpan: 8, roadBridgeBankMax: 4,   // water pass: the Road Bridge tool's own reach (water tiles, first to last) and marsh tiles per bank; measured on 10 seeds: 99 % of straight bayou reaches are ≤ 8 water tiles (84 % ≤ 3), and banks ≤ 4 take 52 % (96) / 68 % (64) of crossings against the Campus Road's 35 % / 50 %
+      roadBridgeMaxSpan: 8,                  // water pass: the Road Bridge tool's own reach (water tiles, first to last); (movement and scale pass: the marsh on each bank is piled road at pileRoadCost, any width: roadBridgeBankMax is gone) measured on 10 seeds: 99 % of straight bayou reaches are ≤ 8 water tiles (84 % ≤ 3), and banks ≤ 4 take 52 % (96) / 68 % (64) of crossings against the Campus Road's 35 % / 50 %
       canalTieMax: 6,                        // water pass: the end of a Drainage Canal run within this many tiles of open water (or of a canal that already drains) digs itself on to it, priced and previewed with the run (Alt = no tie)
-      bridgeBankMax: 2,                      // crossings pass: a road bridge's deck also carries over up to this many marsh tiles on each bank (bridge price); bridgeMaxSpan counts the water between them
+      pileRoadCost: 22000,                   // movement and scale pass (S2): a Campus Road / Road Bridge run lays a road on pilings on every marsh tile it crosses, at this price a tile: between the Campus Road ($10k) and a bridge deck tile ($40k). Open water (the bayou, the lake) still takes a bridge span (bridgeBankMax, the old two-tile cap on a bridge's marsh bank, is gone)
       tieRefuseUntil: 5,                     // paths pass: until this many buildings are complete (Founders' excluded) a footprint that cannot be tied to the network is refused; afterwards it is allowed and becomes the tray's "Not linked" suggestion
       pilingsMult: 0.4, pilingsUpkeep: 0.05, // §0.3 row 30
       demolishRefund: 0.4, ruinRebuild: 0.6, // §4.11, §6.1.6
@@ -1484,8 +1491,15 @@
       allowMarsh: 'boolean', alwaysPilings: 'boolean', buildDays: 'int', unlock: 'object:unlock',
       pip: 'enum:|gator|mosquito|cell|season', effects: 'object:effects', tiers: 'array:object:tier', paint: 'object:paint',
       namePool: 'string', why: 'string', desc: 'string', blurb: 'string', demolishable: 'boolean', shelterOwn: 'boolean',
-      programs: 'array:string', college: 'string', keywords: 'string'   // colleges pass: the departments a college lists on its cards; a venue's parent college row id
+      programs: 'array:string', college: 'string', keywords: 'string',   // colleges pass: the departments a college lists on its cards; a venue's parent college row id
+      // movement and scale pass: `compact` = the footprint the row had before it grew (a saved building of that size keeps it and is drawn with SPR.COMPACT
+      // until the player rebuilds it at full size); `visit` = what students do at the building (every footprint row has one)
+      compact: 'optional:object:dims', visit: 'optional:object:visit'
     }),
+    dims: freeze({ w: 'int', h: 'int' }),
+    // how: enter (in through the door) | gather (stand in front) | look (pause at it) | watch (stand at its edge) | shift (a student worker inside) | rest (sit on or under it)
+    // to: the words after "Students come here to "; max: the most at once; w: its pull against other places; when: weights for morning, midday, afternoon, evening
+    visit: freeze({ how: 'enum:enter|gather|look|watch|shift|rest', to: 'string', max: 'int', w: 'number', when: 'array:number' }),
     unlock: freeze({
       students: 'optional:number', prestige: 'optional:number', ecology: 'optional:number', milestone: 'optional:string',
       building: 'optional:string', any: 'optional:array:object:unlock', tier: 'optional:int'
@@ -1501,6 +1515,7 @@
     tier: freeze({
       tier: 'int', name: 'string', cost: 'number', upkeep: 'number', seats: 'number', landmark: 'number', shelter: 'number',
       wr: 'int', night: 'boolean', unlock: 'object:unlock', buildDays: 'int',
+      w: 'optional:int', h: 'optional:int',   // movement and scale pass: a tier may have its own footprint (buildings.tierDims; the upgrade needs the extra ground free)
       effects: 'optional:object:tierEffects', paint: 'optional:object:tierPaint'   // more buildings pass: a tier's own effects (merged over the row's by buildings.effectsOf) and paint overrides
     }),
     tierEffects: freeze(Object.keys(EFFECTS_SCHEMA).reduce(function (o, k) { o[k] = 'optional:' + EFFECTS_SCHEMA[k]; return o; }, {})),

@@ -67,7 +67,7 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 - values: 0:number, 1:number, 2:number, 3:number, 4:number
 
 ## BSU.SPR
-- values: NIGHT:number, DAMAGED:number, PILINGS:number, SCAFFOLD:number, RUIN:number, TIER_SHIFT:number, TIER_MASK:number, BOARDED:number, FRONT_L:number, FLOODED:number
+- values: NIGHT:number, DAMAGED:number, PILINGS:number, SCAFFOLD:number, RUIN:number, TIER_SHIFT:number, TIER_MASK:number, BOARDED:number, FRONT_L:number, FLOODED:number, COMPACT:number   // movement and scale pass: COMPACT (1024) = the building stands on the smaller footprint it had before its row / tier grew (row.compact, or the row's own under a tier with its own w, h): painted at that size; render.variantOf sets it from buildings.isCompact
 
 ## BSU.STORM
 - values: NONE:number, WAVE:number, NAMED:number, WATCH:number, BANDS:number, LANDFALL:number, RECOVERY:number, PASSED:number
@@ -113,7 +113,10 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 - agents.count(state)
 - (campus life pass, N9) the day plan. `homeFor` spreads the agents over every housing building by beds (a stable hash of the id; it was `i % totalBeds`, which put all ≤ 300 agents in the first dorm); `classFor(state, home, agentId)` draws the first class's hall among the halls within `life.classSpan` tiles of the nearest, weighted by seats × nearness. After the first class a student no longer shuttles class → dining: `planNext` (private; called when a dwell, a visit, a class or a meal ends) picks the first class when due, a meal at its hour (`ate` bits: breakfast for the late period, lunch at `lunchAt`, dinner for some), otherwise free time at a place chosen by `params.agents.life.weights` for the time of day and by nearness (a second class, the Library, the Union, the Rec Center, Greek Row, the dorm, a Quad Lawn tile, an oak, a building front, a stroll along the paths, the Tiger Habitat). New goal `'visit'` (a building, a while inside or on its steps, then the plan again). `lateShare` of the students with a short walk have their first class later (assigned at Dawn all the same; `classDue` sends them in time). Golden and Dusk re-plan only who is in class or has nothing to do (70 % turn for home at Dusk); Zydeco Friday, a storm watch, games and set pieces still gather everyone. A Po'boy Shack takes no more morning detours than it serves. Agent fields (never saved): `ate, classDue, classes, late, lunchAt, clique, strolling, hang, braveUntil`. `ctx.cyc` = the sky cycle tick. Agent counts unchanged
 - agents.regenerate(state)
-- agents.habitatViewers(state, id)
+- agents.habitatViewers(state, id)   // movement and scale pass (S13): on the Grand Habitat's 5 × 5 site the viewers stand on the deck along the viewing side (24 cells, 20 visitors at once; 12 on the 3 × 3 site); nobody is sent while the habitat upgrades
+- (movement and scale pass, S6) every building is a place. `row.visit` {how, to, max, w, when} (data.js) says what students do there; a finished building with a path, road or boardwalk at its edge (Founders' ring counts) is a *place*, and so are up to `life.plantPlaces` planted trees beside a path. `leisure` weighs the kind `place` (`life.weights.place`, in full once the campus has `placeFull` places) and draws the place by w × when[part] × 1 / (1 + walk / placeReach) × the fairness factor (`placeFair`, by the 300-tick days since anybody was there); at Dawn up to `errandShare` of the students get an errand: their first period is at a place nobody visited the day before, outside the attendance count. No agent is added and none is drawn differently: `how` picks where they stand (enter: in through the door; gather / look / watch: on the open tiles at its edge; shift: one student inside for `life.shift` ticks; rest: on its own ground)
+- agents.visitorsAt(state, id) → { here, coming }   // who is at building `id` now and who is on the way (a scan of the agents: call it at card rate)
+- agents.visitInfo(state, id) → { how, to, text, max, reachable, here, coming, tracked } | null   // the card's line: "Students come here to …"; reachable = a path, road or boardwalk touches its edge; without one `text` is "No path touches it, so no students come by. Lay a path to its edge and they will come to …" and nobody is sent
 - agents.turnStep(cur, target, maxStep)
 - agents.lateral(a, state)
 - agents.shelter(state, capacities)
@@ -254,7 +257,7 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 - buildings.connectedMask(state)
 - buildings.runTouches(state, tiles)
 - buildings.runTie(state, rowId, tiles)
-- buildings.runQuote(state, id, tiles, opts)   // water pass: also → canal ({tie: {tiles, cost, outlet} | null, touch, outlet, drains, wet, reach} for a Drainage Canal run: the outlet tie from its end within params.build.canalTieMax, what it will drain and where to; opts.noTie = no tie) and ring (a levee / floodwall run: leveeStatus's report for the wall the run would make, + closes / short / where, text "Closes the ring: holds a 5 ft surge off 12 tiles · rain inside will need a floodgate or a pump"); clears counts levee / canal / fill tiles too; the row road_bridge (deck at its own price, Campus Road on the dry tiles of the run, span roadBridgeMaxSpan 8 / roadBridgeBankMax 4, nothing laid without water). crossings pass: also → cross ({shores: [{end, touch, net, tie, reach} ×2], ties, cost, n} for a run that lays a tile over water or marsh, else null), landings / landingCost, extra, cut, clears / clearsRun
+- buildings.runQuote(state, id, tiles, opts)   // water pass: also → canal ({tie: {tiles, cost, outlet} | null, touch, outlet, drains, wet, reach} for a Drainage Canal run: the outlet tie from its end within params.build.canalTieMax, what it will drain and where to; opts.noTie = no tie) and ring (a levee / floodwall run: leveeStatus's report for the wall the run would make, + closes / short / where, text "Closes the ring: holds a 5 ft surge off 12 tiles · rain inside will need a floodgate or a pump"); clears counts levee / canal / fill tiles too; the row road_bridge (deck at its own price, Campus Road on the dry tiles of the run, span roadBridgeMaxSpan 8 / roadBridgeBankMax 4, nothing laid without water). crossings pass: also → cross ({shores: [{end, touch, net, tie, reach} ×2], ties, cost, n} for a run that lays a tile over water or marsh, else null), landings / landingCost, extra, cut, clears / clearsRun   // movement and scale pass (S2): also → piled (tiles laid as road on pilings over undrained marsh) and pileCost (piled × params.build.pileRoadCost); a Campus Road run is no longer refused on marsh, and the marsh banks of a crossing are pilings of any width (bridgeBankMax / roadBridgeBankMax are gone); a run cut at water wider than the reach still lays its pilings to the water's edge; the label reads "2 tiles road $20k · 4 tiles on pilings $88k · 6 tiles bridge $240k"
 - buildings.crossSnap(state, rowId, from, to, prev) → tile   (crossings pass: the tile a road / boardwalk / Pedestrian Bridge drag from `from` should end on with the cursor on `to`: the free land tile in line with an access surface's dead end within params.build.tieSnap, else `to`; `prev` is kept while it is as good)
 - buildings.connectorFor(state, rowId, tx, ty, rot)
 - buildings.canPlace(state, id, tx, ty, opts)
@@ -268,9 +271,15 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 - buildings.undo(state)
 - buildings.retrofitPilings(state, id, opts)
 - buildings.regrade(state, id)
-- buildings.upgradeQuote(state, id) → { ok, next: {tier, name, cost, upkeep, seats, night, buildDays} | null, reason, needs: [strings], inProgress, doneDay, gains: [strings], closed } (more buildings pass: gains = the real number changes of the next tier, "Feeds 1,200 → 2,000 within 12 tiles"; closed = the building is shut while it upgrades)   // goal steps pass: pure (nothing charged or changed); needs are live ("1,500 students (you have 1,240)", "$8M (you have $3.2M + $2M loan line)"); next is null at the top tier and for a row without tiers
+- buildings.upgradeQuote(state, id) → { ok, next: {tier, name, cost, upkeep, seats, night, buildDays} | null, reason, needs: [strings], inProgress, doneDay, gains: [strings], closed } (more buildings pass: gains = the real number changes of the next tier, "Feeds 1,200 → 2,000 within 12 tiles"; closed = the building is shut while it upgrades)   // goal steps pass: pure (nothing charged or changed); needs are live ("1,500 students (you have 1,240)", "$8M (you have $3.2M + $2M loan line)"); next is null at the top tier and for a row without tiers   // movement and scale pass (S13): when the next tier has its own, larger footprint (tiers[k].w, h) also → site {tx, ty, w, h, tiles, add, ok} (the outline the card shows before paying), blockers [{i, tx, ty, what}], show {tx, ty} | null; a blocked site adds its need to needs ("clear ground for its 5 × 5 site (a path on 7 tiles in the way)") and the upgrade is refused. A building on its row's older, smaller site (row.compact) upgrades where it stands
 - buildings.effectsOf(state, b | id) → effects | null   // more buildings pass: THE resolver. The row's own frozen effects object at tier 0 and for a row without tiers (identical object); otherwise the row's effects with tiers[tier-1].effects laid over them (a key replaces the row's whole value) plus the tier's top-level landmark / shelter, cached per tier. Every effect read of a placed building goes through it
-- buildings.upgrade(state, id)   // goal steps pass: a refusal carries upgradeQuote's reason ("Needs 400 students (you have 300)"), never a bare "Locked"
+- buildings.upgrade(state, id)   // goal steps pass: a refusal carries upgradeQuote's reason ("Needs 400 students (you have 300)"), never a bare "Locked"   // movement and scale pass: a tier with its own footprint takes its site when the work starts (owner tiles claimed, plants on them cleared, one BUILDING_PLACED with grown: true); the old tiles stay the building's; nothing else is moved or removed
+- buildings.tierDims(rowId | row, tier) → { w, h }   // movement and scale pass: the unrotated footprint of a row at a tier: the tier's own when it has one (tiger_habitat tier 1: 5 × 5), else the row's
+- buildings.sizeTier(b) → int   // the tier a building's sprite is drawn at (its tier, or the tier it is being rebuilt to while that tier's larger site is under scaffolding)
+- buildings.isCompact(state, b | id) → bool   // true when the building stands on a smaller footprint than its row / tier has now (a save made before the footprint grew): drawn at its own size (SPR.COMPACT), offered a rebuild
+- buildings.growQuote(state, id) → { ok, reason, compact, w, h, tx, ty, tiles, add, blockers: [{i, tx, ty, what}], show: {tx, ty} | null, clears, cost: 0 }   // what rebuilding a compact building at full size would take; ok = the ground is free. Pure
+- buildings.grow(state, id) → { ok, reason, w, h }   // rebuild a compact building at its full footprint, free; it grows away from its path side first and never moves, deletes or overlaps anything; refuses with growQuote's reason
+- buildings.isPiledRoad(state, i) → bool   // S2: tile i is a road on pilings (road surface on undrained marsh): walk class path, hydrology untouched (hydro does not count it as paving), closed when the water tops its deck
 - buildings.setPolicy(state, id, key, value)
 - buildings.refuel(state, id)
 - buildings.placeWestHall(state)
@@ -327,7 +336,7 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 - buildings.selfTest()
 
 ## BSU.catalogRowSchema
-- values: row:object, unlock:object, effects:object, valueRadius:object, radiusCapacity:object, multRadius:object, multRadiusStacks:object, research:object, illness:object, tier:object, paint:object, colsRows:object
+- values: row:object, unlock:object, effects:object, valueRadius:object, radiusCapacity:object, multRadius:object, multRadiusStacks:object, research:object, illness:object, tier:object, paint:object, colsRows:object, dims:object, visit:object   // movement and scale pass: row.compact (dims {w, h}: the footprint the row had before it grew), row.visit ({how: enter|gather|look|watch|shift|rest, to, max, w, when[4]}: on every footprint row), tier.w / tier.h (optional: a tier's own footprint)
 
 - BSU.chebyshev(ax, ay, bx, by)
 
@@ -689,6 +698,7 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 - render.hitStop(ms)
 - render.flashTiles(tiles, ms)
 - render.clearFlashes()
+- render.siteOutline(tiles, blocked, ms) / render.siteSpec → { tiles, bad, until } | null   // movement and scale pass (S13, S16): the site a building would grow onto, drawn on the map while its card offers the upgrade or the rebuild: tiles in gold, blocked in red, for ms (the card renews it; null clears). Draws only: the camera never moves
 - render.ghost(spec)
 - render.setOverlay(ov)
 - render.captureCameraTouch(state)
@@ -705,7 +715,8 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 - render.fieldToTile(b, u, v, q)
 - render.fieldToWorld(b, u, v, up, q)
 - render.fieldVenue(state, forDrill)
-- render.fbInfo()
+- render.fbInfo()   // movement and scale pass (S16): + scale (1: players, officials, band, fans and sideline are drawn at a walking student's scale; it was 0.5)
+- render.fbSpread(u, y, los) → { u, y }   // S16: a formation position spread for full-size players (the same plays, wider splits, so 22 full-size players do not overlap)
 - render.fbNotify(kind, p)
 - render.stadiumGeom(b)
 - render.minimap(state)
@@ -949,10 +960,12 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 - sprites.placeDecal(ctx, g, name, anchor, frame)
 - sprites.stadiumGeom(tier, fw, fh)
 - sprites.fieldMirrored(row, rot) → bool / sprites.fieldLayout(type, tier, w, h) → { T, long, lines, field, posts, ends, bench, stands }   // campus life pass (N8): a rotated Practice Field / Stadium is painted as the mirror of the unrotated one (env.flip swaps the lit and shadow faces); fieldLayout says where the goalposts, end lines, benches and stands are on a w × h footprint as placed
+- sprites.practiceGeom(fw, fh) → { big, x0, y0, x1, y1, stand, booth, rows }   // movement and scale pass (S16): the layout of a Practice Field of fw × fh tiles in field space, shared by both painters and render's football layer; the 4 × 3 field of an older save keeps the layout it was painted with (big: false), the 6 × 4 field has its stand clear of the far sideline with three rows for full-size fans
 - sprites family `lawn` (hdTerrainFamilies, 15 with it), sprites.LAWN_UP 12   // campus life pass (N26): one Quad Lawn tile, variant = buildings.lawnLayout's look word; 64 × 44, ox −32, oy −28
 - sprites.habitatWorld(tx, ty, frontLeft, X, Y)
 - sprites.habitatPool(lx, ly)
-- sprites.habitatPoint(frontLeft, X, Y, z)
+- sprites.habitatPoint(frontLeft, X, Y, z, K?)   // movement and scale pass: K = sprites.habitatScale(w, h) scales the point about the footprint's bottom corner
+- sprites.habitatScale(w, h) → 1 | 5/3   // S13: the scale of the exhibit on a w × h footprint (1 on 3 × 3, 5/3 on the Grand Habitat's 5 × 5): the enclosure is drawn larger; Roux and the students are not
 - sprites.paintBuilding(ctx, row, variant, frame, zoom, seed, rot, tees)
 - sprites.iconPlan(id)
 - sprites.iconFit(id)
@@ -1252,7 +1265,7 @@ Read this instead of the module sources. Signatures are the real ones. See docs/
 
 - BSU.worldToScreen(tx, ty, elev, cam, vw, vh)
 
-## BSU.params groups (20): time[30], terrain[60], hydro[48], storm[125] (hurricane pass: + windCore, windEdge, windEdgeShare, trackPast, windChance, windHit, windHitSpread, prepChanceMult, surgeHit), wildlife[4], subsidence[17], heat[21], weather[18], econ[64], sports[81], agents[32] (campus life pass: + life, fleeAgainTicks), build[41], issues[8], render[61] (campus life pass: + night), ui[20], art[1], audio[6], palette[34], progress[16], land[8]   // campus life pass: wildlife.gator + visitMax, visitGapMax, visitGapMin, visitGapAttract, matingGapMult, campusLoungeTicks; newState().ui.settings + night: 'standard'; state.wildlife + nextVisitDay, visits (lazy)
+## BSU.params groups (20): time[30], terrain[60], hydro[48], storm[125] (hurricane pass: + windCore, windEdge, windEdgeShare, trackPast, windChance, windHit, windHitSpread, prepChanceMult, surgeHit), wildlife[4], subsidence[17], heat[21], weather[18], econ[64], sports[81], agents[32] (campus life pass: + life, fleeAgainTicks; movement and scale pass: life 23 → 34 keys), build[40], issues[8], render[61] (campus life pass: + night), ui[20], art[1], audio[6], palette[34], progress[16], land[8]   // campus life pass: wildlife.gator + visitMax, visitGapMax, visitGapMin, visitGapAttract, matingGapMult, campusLoungeTicks; newState().ui.settings + night: 'standard'; state.wildlife + nextVisitDay, visits (lazy)   // movement and scale pass: agents.life + weights.place, placeFull, placeReach, placeStay, placeFair, placeFairTicks, plantPlaces, errandShare, errandMax, errandWake, errandTries, shift; build + pileRoadCost (22000), − bridgeBankMax, − roadBridgeBankMax
 
 ## BSU.newState(seed) tree
 - v:number

@@ -13,6 +13,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { openGame, parseArgs, DEFAULT_OUT, killStrays, sleep } from './lib.mjs';
+import { clearGround, openSite, hemmedSite, asOldSave, charterAll } from './movement_campus.mjs';
 
 const args = parseArgs(process.argv.slice(2), { width: { type: 'num', def: 1440 }, height: { type: 'num', def: 900 }, size: { type: 'num', def: 96 }, scale: { type: 'num', def: 1 }, out: { type: 'str', def: DEFAULT_OUT }, only: { type: 'list', def: [] }, verbose: { type: 'bool', def: false } });
 killStrays();
@@ -106,6 +107,21 @@ const AUDIT_JS = `(function () {
   return { checked: checked, rows: rows };
 })()`;
 
+/** movement and scale pass: four buildings of their own beside the audit campus, for the card's new lines and blocks: a bronze no path touches, a Tiger Habitat hemmed in
+ *  (its larger site refused), and two Practice Fields as an older save holds them (4 × 3), one in the open and one hemmed in. window.__mv keeps their ids */
+const MV_SETUP = `${clearGround.toString()}; ${openSite.toString()}; ${hemmedSite.toString()}; ${asOldSave.toString()}; ${charterAll.toString()};
+  var s = BSU.state, B = BSU.buildings, W = BSU.MAP.W, f = s.plot.founders, mv = window.__mv = { lone: -1, hab: -1, pf: -1, pfh: -1, halls: [] }, cash0 = s.economy.cash;
+  s.economy.cash = 1e9; charterAll(BSU);
+  for (var r = 6; r < 60 && mv.lone < 0; r++) for (var dy = -r; dy <= r && mv.lone < 0; dy++) for (var dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; var tx = f.tx + dx, ty = f.ty + dy; if (!clearGround(BSU, tx - 3, ty - 3, tx + 3, ty + 3)) continue; var p = B.place(s, 'sculpt_still', tx, ty, { noTie: true }); if (p && p.ok) { mv.lone = p.id; break; } }
+  var hb = hemmedSite(BSU, 'tiger_habitat', 6); if (hb) { mv.hab = hb.id; mv.halls.push(hb.hall); }
+  var po = openSite(BSU, 'practice_field', 6), ph = hemmedSite(BSU, 'practice_field', 6);
+  for (var k = 0; k < s.buildings.length; k++) { var b = s.buildings[k]; if (b && b.built < 1 && !b.ruin) b.built = 1; }
+  if (po) { asOldSave(BSU, po.id, 4, 3); mv.pf = po.id; }
+  if (ph) { var q = asOldSave(BSU, ph.id, 4, 3), run = []; for (var y = q.ty - 1; y < q.ty + q.h; y++) run.push(y * W + q.tx - 1); for (var x = q.tx; x < q.tx + q.w; x++) run.push((q.ty - 1) * W + x); B.placeRun(s, 'path', run, { ignoreCash: true, noTie: true }); mv.pfh = ph.id; mv.halls.push(ph.hall); }
+  s.economy.cash = cash0; if (BSU.issues && BSU.issues.invalidate) BSU.issues.invalidate()`;
+const MV_SHOW = (key) => `var id = window.__mv ? window.__mv.${key} : -1, b = id >= 0 ? BSU.buildings.get(BSU.state, id) : null; if (b) { BSU.render.panToTile(b.tx + b.w / 2, b.ty + b.h / 2, false); BSU.ui.inspect(BSU.state, { kind: 'building', id: id }); }`;
+const MV_TIDY = `var mv = window.__mv; if (mv) { [mv.lone, mv.hab, mv.pf, mv.pfh].concat(mv.halls).forEach(function (id) { if (id >= 0 && BSU.buildings.get(BSU.state, id)) BSU.buildings.remove(BSU.state, id, 'demolish'); }); window.__mv = null; } BSU.render.siteOutline(null); if (BSU.issues && BSU.issues.invalidate) BSU.issues.invalidate()`;
+
 /** the states: name → async (g) that arranges the screen; the audit runs after each; `tidy` resets */
 function states(g) {
   const E = (js) => ev(g, js);
@@ -145,6 +161,13 @@ function states(g) {
     ['inspect-upgrade-locked', async () => { await E(`var b = BSU.state.buildings.filter(function (x) { return x && x.type === 'stadium'; })[0]; BSU.progress.unlocked = window.__qaUnlock.u; BSU.progress.unlockOk = window.__qaUnlock.o; BSU.ui.inspect(BSU.state, { kind: 'building', id: b.id })`); await sleep(700); }, async () => { await E(`BSU.progress.unlocked = function () { return true; }; BSU.progress.unlockOk = function () { return true; }`); }],
     ['inspect-upgrade', async () => { await E(`var b = BSU.state.buildings.filter(function (x) { return x && x.type === 'practice_field'; })[0]; BSU.ui.inspect(BSU.state, { kind: 'building', id: b.id })`); await sleep(700); await E(`var u = document.getElementById('btn-insp-upgrade'); if (u) u.classList.add('step-lit')`); }, null],
     ['inspect-upgrading', async () => { await E(`var b = BSU.state.buildings.filter(function (x) { return x && x.type === 'practice_field'; })[0]; BSU.buildings.upgrade(BSU.state, b.id); BSU.ui.inspect(BSU.state, { kind: 'building', id: b.id })`); await sleep(700); }, null],
+    // movement and scale pass: the card's line when no path touches the building (the warning style, no count); a tier whose larger site is not free (the reason, Show me);
+    // a building saved at its old size, in the open (Rebuild at full size) and hemmed in (refused, Show me). The dorm card above ('inspect-card') carries the ordinary
+    // "Students come here to …" line and its "Here now" row
+    ['inspect-visit-nopath', async () => { await E(MV_SETUP); await sleep(300); await E(MV_SHOW('lone')); await sleep(800); const t = await g.eval(`(function () { var e = document.getElementById('insp-visit'); return e ? e.className + ' | ' + e.textContent : ''; })()`); if (!/\boff\b/.test(t)) g.notes.push('inspect-visit-nopath: the card did not show the no-path line (' + t + ')'); }, async () => { await E(`BSU.ui.closeInspect()`); }],
+    ['inspect-site-blocked', async () => { await E(MV_SHOW('hab')); await sleep(800); const t = await g.eval(`!!document.getElementById('btn-insp-up-show')`); if (!t) g.notes.push('inspect-site-blocked: no Show me on the habitat card'); }, async () => { await E(`BSU.ui.closeInspect()`); }],
+    ['inspect-grow', async () => { await E(MV_SHOW('pf')); await sleep(800); const t = await g.eval(`(function () { var e = document.getElementById('btn-insp-grow'); return !!e && !e.disabled; })()`); if (!t) g.notes.push('inspect-grow: no enabled Rebuild button on the old-size field'); }, async () => { await E(`BSU.ui.closeInspect()`); }],
+    ['inspect-grow-blocked', async () => { await E(MV_SHOW('pfh')); await sleep(800); const t = await g.eval(`!!document.getElementById('btn-insp-grow-show')`); if (!t) g.notes.push('inspect-grow-blocked: no Show me on the hemmed-in field'); }, async () => { await E(`BSU.ui.closeInspect()`); await E(MV_TIDY); await sleep(400); }],
     ['season-night-lit', async () => { await E(`BSU.ui.panels.season.tab = 'overview'; BSU.ui.openPanel('season')`); await sleep(600); await E(`document.getElementById('chk-night').classList.add('step-lit')`); await sleep(200); }, async () => { await E(`document.getElementById('chk-night').classList.remove('step-lit')`); }],
     // unstick pass: the Board's chip in its three tones and the dialog behind each (stand-ins for progress.receivership: the audit campus is solvent; the dialog text is the real receiverBrief),
     // the refusal snackbar with "Why?", and the goal card's paused row with Resume (the audit runs paused; the steps are stand-ins, all done)
@@ -191,6 +214,7 @@ try {
     await rest(g);
   }
   const errs = await g.bsuErrors(); if (errs.length) { console.log('BSU.error: ' + errs.join(' | ')); totalFail++; }
+  if (g.notes.length) console.log('notes (a state that could not be arranged as meant): ' + g.notes.join(' | '));
 } finally { await g.close(); killStrays(); }
 
 // the summary table

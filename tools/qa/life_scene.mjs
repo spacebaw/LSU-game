@@ -131,11 +131,11 @@ async function caseSpread() {
 }
 
 // ---- fields: goalposts at the short ends in both rotations ----------------------------------------------------------------------------------
-async function fieldsScene(name, list, cx, cy) {
+async function fieldsScene(name, list, cx, cy, roadEnd = 57) {
   await fresh({ cash: 1e9 });
   const r = await g.eval(`(function () { var s = BSU.state, out = []; window.__lx.clearVeg([70, 28, 95, 62]);
     for (var y = 42; y <= 58; y++) for (var x = 78; x <= 90; x++) { var i = y * 96 + x; if (s.tiles.surface[i] === 1) BSU.buildings.remove(s, { tile: i }, 'qa'); }
-    var rd = []; for (var y2 = 39; y2 <= 57; y2++) rd.push(y2 * 96 + 86); BSU.buildings.placeRun(s, 'road', rd, {});
+    var rd = []; for (var y2 = 39; y2 <= ${roadEnd}; y2++) rd.push(y2 * 96 + 86); BSU.buildings.placeRun(s, 'road', rd, {});
     ${J(list)}.forEach(function (q) { var p = BSU.buildings.place(s, q[0], q[1], q[2], { rot: q[3] }); if (p.ok) { var b = s.buildings[p.id]; b.built = 1; b.tier = q[4]; out.push({ id: p.id, type: q[0], rot: q[3], tier: q[4], tx: b.tx, ty: b.ty, w: b.w, h: b.h }); } else out.push({ type: q[0], rot: q[3], refused: p.reason }); });
     BSU.render.dirtyAll(); return out; })()`);
   await g.tick(3);
@@ -145,10 +145,20 @@ async function fieldsScene(name, list, cx, cy) {
     for (const b of r) {
       if (b.refused) { console.log(`  ${b.type}${b.rot ? ' rotated' : ''}: REFUSED (${b.refused})`); continue; }
       // the two short ends and the two long sides of the footprint's playing field, in tile coordinates
+      // (movement and scale pass: the Practice Field's playing rectangle is no longer centred on its footprint (the stand has its own strip), so its
+      //  ends and sides are those of the rectangle sprites.fieldLayout reports; the Stadium keeps the footprint's own middle lines)
       const long = b.w >= b.h ? 'x' : 'y', inset = b.type === 'stadium' ? 1.06 : 0.6;
-      const ends = long === 'x' ? [[b.tx + inset, b.ty + b.h / 2], [b.tx + b.w - inset, b.ty + b.h / 2]] : [[b.tx + b.w / 2, b.ty + inset], [b.tx + b.w / 2, b.ty + b.h - inset]];
+      let ends = long === 'x' ? [[b.tx + inset, b.ty + b.h / 2], [b.tx + b.w - inset, b.ty + b.h / 2]] : [[b.tx + b.w / 2, b.ty + inset], [b.tx + b.w / 2, b.ty + b.h - inset]];
       const sideIn = b.type === 'stadium' ? 1.06 : 0.6;
-      const sides = long === 'x' ? [[b.tx + b.w / 2, b.ty + sideIn], [b.tx + b.w / 2, b.ty + b.h - sideIn]] : [[b.tx + sideIn, b.ty + b.h / 2], [b.tx + b.w - sideIn, b.ty + b.h / 2]];
+      let sides = long === 'x' ? [[b.tx + b.w / 2, b.ty + sideIn], [b.tx + b.w / 2, b.ty + b.h - sideIn]] : [[b.tx + sideIn, b.ty + b.h / 2], [b.tx + b.w - sideIn, b.ty + b.h / 2]];
+      if (b.type !== 'stadium') {
+        const f = await g.eval(`(function () { var L = BSU.sprites.fieldLayout ? BSU.sprites.fieldLayout('practice_field', ${b.tier}, ${b.w}, ${b.h}) : null; return L && L.field ? L.field : null; })()`);
+        if (f) {
+          const mx = b.tx + (f.x0 + f.x1) / 2, my = b.ty + (f.y0 + f.y1) / 2;
+          ends = long === 'x' ? [[b.tx + f.x0, my], [b.tx + f.x1, my]] : [[mx, b.ty + f.y0], [mx, b.ty + f.y1]];
+          sides = long === 'x' ? [[mx, b.ty + f.y0], [mx, b.ty + f.y1]] : [[b.tx + f.x0, my], [b.tx + f.x1, my]];
+        }
+      }
       const probe = async (p) => g.eval(`(function () { var q = BSU.render.tileToScreen(${p[0]} - 0.5, ${p[1]} - 0.5), z = BSU.state.ui.camera.zoom; return window.__lx.gold(q.x, q.y - 9 * z, 7 * z); })()`);
       const ge = [await probe(ends[0]), await probe(ends[1])], gs = [await probe(sides[0]), await probe(sides[1])];
       const label = `${b.type === 'stadium' ? 'Stadium ' + 'I'.repeat(b.tier) : (b.tier ? 'Bayou Field' : 'Practice Field')}${b.rot ? ' rotated' : ''}`;
@@ -162,8 +172,10 @@ async function fieldsScene(name, list, cx, cy) {
   return { r, res };
 }
 async function caseFields() {
-  console.log('\n(fields) goalposts, yard lines and stands in both rotations (the game has two: R turns the 4 × 3 footprint to 3 × 4)');
-  await fieldsScene('practice', [['practice_field', 81, 43, 0, 0], ['practice_field', 82, 48, 1, 0], ['practice_field', 81, 53, 0, 1], ['practice_field', 87, 46, 1, 1]], 84, 49);
+  console.log('\n(fields) goalposts, yard lines and stands in both rotations (the game has two: R turns the 6 × 4 footprint to 4 × 6)');
+  // (movement and scale pass: the sites are spaced for the 6 × 4 field, all four on dry ground (the marsh at x = 80 would put a field on pilings);
+  //  the scene's road down x = 86 stops at y = 52 here, and the unrotated Bayou Field lies across its end)
+  await fieldsScene('practice', [['practice_field', 80, 42, 0, 0], ['practice_field', 82, 47, 1, 0], ['practice_field', 84, 53, 0, 1], ['practice_field', 87, 46, 1, 1]], 84.5, 49.5, 52);
   for (const t of [1, 2, 3]) await fieldsScene('stadium' + t, [['stadium', 79, 33, 0, t], ['stadium', 81, 46, 1, t]], 83, 42);
   // the game itself on a rotated Bayou Field: where the players stand against the field's own long axis
   await fresh({ cash: 1e9 });

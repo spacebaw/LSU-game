@@ -99,10 +99,10 @@ Josh's decisions: do all of it, in the step order below; the game-day song is an
 - [x] **done** S10 The forecast names an area but every building ends up affected; "Prepare for hurricane" seems to do nothing. Preparing must cut the chance of damage by at least 50 %. (done, hurricane pass: wind damage only inside the storm's wind field, drawn on the map and listed building by building in the Storm panel; a boarded building is damaged 45% as often (measured 0.453 over 240 storms) and for 40% less; the report says what preparing saved)
 
 ### Step C: movement and scale
-- [ ] S6 Every building a point of interest that students walk to, stand at or enter.
-- [ ] S16 Practice Field is too small, and players on it are drawn about half the size of walking students.
-- [ ] S2 Roads through the sunken (wet) ground on pilings, priced between a road and a Road Bridge.
-- [ ] S13 The upgraded Tiger Habitat should need more space around it and be larger.
+- [x] **done** S6 Every building a point of interest that students walk to, stand at or enter. (done, movement and scale pass: every footprint row carries a visit behaviour; on a campus with one of every row all 74 get visitors in six days, 43 before; the card says "Students come here to …" with a live count; no agent added)
+- [x] **done** S16 Practice Field is too small, and players on it are drawn about half the size of walking students. (done, movement and scale pass: the field is 6 × 4, it was 4 × 3; players, officials, band and fans are drawn at a walking student's scale, they were at half; a field from an older save keeps its site and its card offers a free rebuild)
+- [x] **done** S2 Roads through the sunken (wet) ground on pilings, priced between a road and a Road Bridge. (done, movement and scale pass: a Campus Road on marsh is laid on pilings at $22k a tile, between $10k and $40k; the marsh under it holds the same water)
+- [x] **done** S13 The upgraded Tiger Habitat should need more space around it and be larger. (done, movement and scale pass: Roux's Grand Habitat takes a 5 × 5 site, shown on the map before paying; the button says what is in the way, with a Show me)
 
 ### Step D: the big passes
 - [ ] S11 Game-day music: an original, more "hype" track (with the audio items in section 1).

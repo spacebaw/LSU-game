@@ -1382,16 +1382,21 @@
     for (let s = 0; s < fw * 2; s++) B.fillQuadShaded(ctx, quadT(g, [[s / 2, 0], [(s + 1) / 2, 0], [(s + 1) / 2, fh], [s / 2, fh]]), C.turf, { face: 'top', material: 'wood', t: (s & 1) ? -0.16 : 0.04, noAO: true }, env);
     const q = bodyQuad(g); B.macroGrain(ctx, q, 0.25, env);
     line(ctx, q[3], q[2], 1.4, C.turf, -0.6, 0.8); line(ctx, q[2], q[1], 1.4, C.turf, -0.6, 0.8);
-    const F = { x0: 0.6, y0: 0.3, x1: fw - 0.6, y1: fh - 0.3 };
+    const PG = M.practiceGeom(fw, fh), F = { x0: PG.x0, y0: PG.y0, x1: PG.x1, y1: PG.y1 }, fcy = (F.y0 + F.y1) / 2;   // movement and scale pass: the layout render's football layer reads too
     const wl = (a, c, w, t, al) => line(ctx, fT(g, a[0], a[1], 0.2), fT(g, c[0], c[1], 0.2), w, C.white, t, al);
     wl([F.x0, F.y0], [F.x1, F.y0], 0.9, 0, 0.9); wl([F.x0, F.y1], [F.x1, F.y1], 0.9, 0, 0.9); wl([F.x0, F.y0], [F.x0, F.y1], 0.9, 0, 0.9); wl([F.x1, F.y0], [F.x1, F.y1], 0.9, 0, 0.9);
     wl([fw / 2, F.y0], [fw / 2, F.y1], 0.8, -0.1, 0.8);
     if (lod0) for (let k = 1; k < 10; k++) { if (k === 5) continue; const x = F.x0 + (F.x1 - F.x0) * k / 10; wl([x, F.y0 + 0.05], [x, F.y1 - 0.05], 0.6, -0.1, 0.45); }
-    goalpost(ctx, fT(g, F.x0, fh / 2, 0), env); goalpost(ctx, fT(g, F.x1, fh / 2, 0), env);
-    bench(ctx, g, fw * 32 * 0.4, fh * 32 * 0.55, C.purple, env); bench(ctx, g, fw * 32 * 0.6, fh * 32 * 0.45, C.purple, env);
+    goalpost(ctx, fT(g, F.x0, fcy, 0), env); goalpost(ctx, fT(g, F.x1, fcy, 0), env);
+    if (PG.big) {   // the team benches along the near sideline, a water table, tackling dummies and a cone line behind the far end zone (the players are live: render's drill)
+      for (const u of [0.3, 0.42, 0.58, 0.7]) bench(ctx, g, fw * 32 * u, (F.y1 + 0.2) * 32, C.purple, env);
+      { const tp = fT(g, fw * 0.5, F.y1 + 0.2, 0); B.fillQuadShaded(ctx, [[tp[0] - 3, tp[1] - 3.4], [tp[0] + 3, tp[1] - 3.4], [tp[0] + 3, tp[1] - 1], [tp[0] - 3, tp[1] - 1]], C.gold, { face: 'sw', material: 'cloth', noAO: true }, env); B.orb(ctx, tp[0], tp[1] - 4.8, 1.5, 1.6, C.gold, -0.15, {}); }
+      for (let k = 0; k < 3; k++) { const dp = fT(g, 0.34, F.y0 + 0.5 + k * 0.6, 0); B.shadow(ctx, { x: dp[0] + 1, y: dp[1] + 0.2, rx: 2.2, ry: 0.8, a: 0.25 }, env); B.fillQuadShaded(ctx, [[dp[0] - 1.5, dp[1] - 8], [dp[0] + 1.5, dp[1] - 8], [dp[0] + 1.5, dp[1]], [dp[0] - 1.5, dp[1]]], C.purple, { face: 'sw', material: 'cloth', noAO: true }, env); B.orb(ctx, dp[0], dp[1] - 8.6, 1.5, 1.4, C.purple, 0.2, { noRim: true }); }
+      if (lod0) for (let k = 0; k < 5; k++) { const cp = fT(g, fw - 0.36, F.y0 + 0.3 + k * 0.45, 0); ctx.fillStyle = tone(C.gold, 0.1, 1); ctx.beginPath(); ctx.moveTo(cp[0] - 1.1, cp[1]); ctx.lineTo(cp[0] + 1.1, cp[1]); ctx.lineTo(cp[0], cp[1] - 2.6); ctx.closePath(); ctx.fill(); }
+    } else { bench(ctx, g, fw * 32 * 0.4, fh * 32 * 0.55, C.purple, env); bench(ctx, g, fw * 32 * 0.6, fh * 32 * 0.45, C.purple, env); }
     if ((g.tier | 0) >= 1) {
-      stand(ctx, g, { x0: fw / 2 - 0.75, x1: fw / 2 + 0.75, y0: 0.2, y1: 0.7 }, 'y1', 0, 8, 4, night, env);
-      const bt = miniBox(ctx, g, fw * 16, 0.26 * 32, 5, 2.5, 5, C.black, 'paint', env, 8);
+      stand(ctx, g, { x0: PG.stand.x0, x1: PG.stand.x1, y0: PG.stand.y0, y1: PG.stand.y1 }, 'y1', 0, PG.stand.h, PG.stand.steps, night, env);
+      const bt = miniBox(ctx, g, PG.booth[0] * 32, PG.booth[1] * 32, 5, 2.5, 5, C.black, 'paint', env, PG.booth[2]);
       const wq = faceQuad(bt, 0, 0.15, 0.85, 9.5, 12); if (night) B.glow(ctx, wq, GLOWS[0], env); else B.fillQuadShaded(ctx, wq, C.glass, { face: 'sw', material: 'glass', noAO: true }, env);
       const tq = topQuad(bt, 13); B.fillQuadShaded(ctx, [tq[3], tq[2], [tq[2][0], tq[2][1] - 3.5], [tq[3][0], tq[3][1] - 3.5]], C.gold, { face: 'sw', material: 'cloth', noAO: true }, env);   // the banner
       if (lod0) for (let k = 1; k < 6; k++) { const p = lerp(tq[3], tq[2], k / 6); B.orb(ctx, p[0], p[1] - 1.8, 0.6, 0.6, C.purple, 0, { noRim: true }); }
@@ -1406,6 +1411,7 @@
    * `site` (0 survey, 1 footings + the lined pit, 2 walls up in scaffolding). Flood / damage / boards are dressed here (OWN_STATES).
    */
   function habitatBody(ctx, g, frame, env, layer, site) {
+    { const g3 = habScale(ctx, g, env); if (g3) { try { habitatBody(ctx, g3, frame, env, layer, site); } finally { ctx.restore(); } return flatBody(g); } }
     const H = M.HABITAT, T = !!g.frontLeft, night = g.night, v = g.variant | 0, flood = !!(v & FLOODED_BIT), dmg = !!(v & SPR.DAMAGED), board = !!(v & SPR.BOARDED);
     const FZ = H.FLOOR_Z, WZ = H.WALL_Z, WX = H.WALL_X, G0 = H.GLASS[0], G1 = H.GLASS[1], RX0 = H.FX0;
     const front = layer === 1; site = layer === 2 ? site : -1; const built = site < 0, walls = site < 0 || site === 2, lod0 = env.lod === 0, seed = g.seed | 0;
@@ -1502,6 +1508,20 @@
         { const op = pt(1.62, 1.0, FZ); B.tree(ctx, op[0], op[1], 'liveOak', { seed: seed + 9, stage: 0 }, env); }
         for (const ly of [0.12, 2.88]) { const p0 = pt(2.82, ly, 0); B.column(ctx, p0[0], p0[1], 30, 0.8, C.limestone, env); B.orb(ctx, p0[0], p0[1] - 30.6, 1, 1, C.gold, 0.4, { noRim: true }); B.fillQuadShaded(ctx, [[p0[0], p0[1] - 29], [p0[0] + 7, p0[1] - 28 + (frame & 1)], [p0[0] + 7, p0[1] - 20 + (frame & 1)], [p0[0], p0[1] - 21]], C.purple, { face: 'sw', material: 'cloth', noAO: true }, env); line(ctx, [p0[0] + 1, p0[1] - 25], [p0[0] + 6, p0[1] - 24.5 + (frame & 1)], 1.2, C.gold, 0.3, 0.95); }
         seg([WX - 0.14, 0.04, 0.2], [3, 0.04, 0.2], 0.9, C.gold, 0.2, 0.9); seg([WX - 0.14, 2.96, 0.2], [3, 2.96, 0.2], 0.9, C.gold, 0.2, 0.9);
+        if (g.grand) {   // movement and scale pass (S13): the larger site. A cascade pool of boulders at the back, a second basking rock, a fallen cypress to climb,
+          // and the timber viewing deck along the glass (students stand on it: agents' viewing cells), a step down to the brick at each end
+          boulder(0.36, 1.18, 8, 5, 81, true); boulder(0.52, 1.02, 5, 3, 82, false); boulder(1.2, 1.9, 9, 4.5, 83, true); boulder(1.66, 2.3, 4, 2.6, 84, false); boulder(0.86, 2.7, 5, 3, 85, true);
+          palmetto(1.7, 1.86, 7); shrub(0.3, 2.74); azalea(1.2, 0.3, 8);
+          { const a = pt(0.72, 0.64, FZ + 1), c = pt(1.3, 0.7, FZ + 5); B.stroke(ctx, [a, c], 3.4, C.bark, -0.15, 1, { cap: 'round' }); B.stroke(ctx, [[a[0], a[1] - 1], [c[0], c[1] - 1]], 1.1, C.bark, 0.4, 0.9, { cap: 'round' }); }
+          const dx0 = WX + 0.1, dx1 = 2.62, dy0 = 0.42, dy1 = 2.58, dz = 1.6;
+          B.fillQuadShaded(ctx, faceX(dx1, dy0, dy1, 0, dz), C.wood, { face: fx, material: 'wood', t: -0.25, noAO: true }, env);
+          B.fillQuadShaded(ctx, faceY(dy1, dx0, dx1, 0, dz), C.wood, { face: fy, material: 'wood', t: -0.1, noAO: true }, env);
+          const dq = rectZ(dx0, dy0, dx1, dy1, dz); B.fillQuadShaded(ctx, dq, C.wood, { face: 'top', material: 'wood', t: 0.18, noAO: true }, env);
+          if (lod0) { ctx.save(); B.poly(ctx, dq); ctx.clip(); for (let y = dy0 + 0.12; y < dy1; y += 0.12) seg([dx0, y, dz], [dx1, y, dz], 0.45, C.wood, -0.45, 0.5); ctx.restore(); }
+          for (const y of [dy0, dy1]) for (const x of [dx0 + 0.04, dx1 - 0.03]) { const p = pt(x, y, dz); B.column(ctx, p[0], p[1], 4.2, 0.5, C.wood, env); }
+          for (const y of [dy0, dy1]) seg([dx0 + 0.04, y, dz + 4], [dx1 - 0.03, y, dz + 4], 0.7, C.wood, 0.25, 0.95);
+          { const sg = pt(2.76, 1.5, 0); B.column(ctx, sg[0], sg[1], 6, 0.5, C.iron, env); B.fillQuadShaded(ctx, [[sg[0] - 3.6, sg[1] - 6], [sg[0] + 3.6, sg[1] - 6], [sg[0] + 3.6, sg[1] - 10.4], [sg[0] - 3.6, sg[1] - 10.4]], C.purple, { face: 'sw', material: 'paint', noAO: true }, env); line(ctx, [sg[0] - 2.4, sg[1] - 8.8], [sg[0] + 2.4, sg[1] - 8.8], 0.7, C.gold, 0.3, 0.95); line(ctx, [sg[0] - 2.4, sg[1] - 7.4], [sg[0] + 1.2, sg[1] - 7.4], 0.6, C.gold, 0.1, 0.9); }   // the keeper's sign: his name and his hours
+        }
       }
     }
     // ---- 5. floodwater over the floor (the old pool a deeper swirl in it), leaves adrift
@@ -1954,7 +1974,22 @@
     g.trim = g.paint.trim || ((isPurple(wall[0]) || isPurple(wall[1])) ? C.gold2 : C.limestone);
     g.doorBox = null; g.doorU = NaN; g.doorFace = -1; g.doorPt = null;
     g.env = env; g.variant = variant; void frame;
+    g.row0 = row0; g.seed0 = seed;   // (habScale repaints a habitat with its 3 × 3 geometry)
     return g;
+  }
+  /**
+   * movement and scale pass (S13): the Grand Habitat's larger site. The exhibit is laid out in sprites.HABITAT's 3 × 3 local units; on a larger footprint
+   * (the tier's own) the SAME painter runs with the 3 × 3 geometry under one scale about the footprint's bottom corner, so the pool, the rock, the den, the
+   * wall and the glass grow together, and Roux's route and the viewing cells scale by the same K (sprites.habitatScale). Returns the 3 × 3 geometry with
+   * the transform applied (the caller restores), or null on the ordinary site.
+   */
+  function habScale(ctx, g, env) {
+    const K = M.habitatScale(g.fw, g.fh);
+    if (!(K > 1) || g.grand) return null;
+    const g3 = geometry(g.row0 || g.row, (g.variant | SPR.COMPACT) >>> 0, 0, 0, g.seed0 | 0, null, env);
+    g3.seed = g.seed; g3.grand = K;
+    ctx.save(); ctx.translate(g.ax, g.ay + 16 - g.lift); ctx.scale(K, K); ctx.translate(-g3.ax, -(g3.ay + 16 - g3.lift));
+    return g3;
   }
   /** compose one HD building (the whole sprite) on a context sized by brush.begin */
   function composeHD(ctx, g, variant, frame, env) {
@@ -2032,10 +2067,11 @@
       posts = [[F.x0 + STADIUM_POST_IN, (F.y0 + F.y1) / 2], [F.x1 - STADIUM_POST_IN, (F.y0 + F.y1) / 2]];
       stands = G.stands.map((s) => ({ r: tr(s.r), inner: T ? IN[s.inner] : s.inner, deck: s.deck }));
     } else {
-      F = { x0: 0.6, y0: 0.3, x1: fw - 0.6, y1: fh - 0.3 };
-      posts = [[F.x0, fh / 2], [F.x1, fh / 2]];
-      bench = [[fw * 0.4, fh * 0.55], [fw * 0.6, fh * 0.45]];
-      if (tier >= 1) stands = [{ r: tr({ x0: fw / 2 - 0.75, x1: fw / 2 + 0.75, y0: 0.2, y1: 0.7 }), inner: T ? 'x1' : 'y1', deck: 1 }];
+      const PG = M.practiceGeom(fw, fh), fcy = (PG.y0 + PG.y1) / 2;   // movement and scale pass: the painters' own layout (the 4 × 3 field of an older save keeps its own)
+      F = { x0: PG.x0, y0: PG.y0, x1: PG.x1, y1: PG.y1 };
+      posts = [[F.x0, fcy], [F.x1, fcy]];
+      bench = PG.big ? [0.3, 0.42, 0.58, 0.7].map((u) => [fw * u, F.y1 + 0.2]) : [[fw * 0.4, fh * 0.55], [fw * 0.6, fh * 0.45]];
+      if (tier >= 1) stands = [{ r: tr({ x0: PG.stand.x0, x1: PG.stand.x1, y0: PG.stand.y0, y1: PG.stand.y1 }), inner: T ? 'x1' : 'y1', deck: 1 }];
     }
     return { T: T, long: T ? 'y' : 'x', lines: T ? 'x' : 'y', field: tr(F), posts: posts.map(tp), ends: [tp([F.x0, (F.y0 + F.y1) / 2]), tp([F.x1, (F.y0 + F.y1) / 2])], bench: bench.map(tp), stands: stands };
   };
@@ -2063,6 +2099,7 @@
       if (G.boxes) { const bd = G.boxes, cm = (bd.cIn + bd.cOut) / 2, zm = (bd.zIn + bd.zOut) / 2; B.light(ctx, { quad: quadT(g, [[bd.r.x0, cm, zm - 4], [bd.r.x1, cm, zm - 4], [bd.r.x1, cm, zm + 3], [bd.r.x0, cm, zm + 3]]), color: C.glow, a: 0.4, halo: 3 }, env); }
     },
     habitat(ctx, g, env) {   // the den's warm glow and the two pier lamps (render_fx pushes the plaza lamps through sprites.habitatPoint)
+      { const g3 = habScale(ctx, g, env); if (g3) { try { BODY_LIGHTS.habitat(ctx, g3, env); } finally { ctx.restore(); } return; } }
       const H = M.HABITAT, T = !!g.frontLeft, pt = (lx, ly, z) => (T ? fp(g, ly * 32, lx * 32, z) : fp(g, lx * 32, ly * 32, z));
       B.light(ctx, { quad: [pt(H.FX0 + 0.012, 2.17, H.FLOOR_Z), pt(H.FX0 + 0.012, 2.63, H.FLOOR_Z), pt(H.FX0 + 0.012, 2.63, 9), pt(H.FX0 + 0.012, 2.17, 9)], color: C.den, a: 0.5, halo: 4 }, env);
       for (const ly of [0.1, 2.9]) { const p = pt(2.0, ly, 12); B.light(ctx, { x: p[0], y: p[1], r: 3, color: C.glow, a: 0.6 }, env); }
@@ -2096,7 +2133,7 @@
     const row = BSU.data && BSU.data.catalog && BSU.data.catalog.tiger_habitat, v = Number.isFinite(spec.variant) ? Math.max(0, spec.variant | 0) : 0;
     if (!row || !HD_ROWS.tiger_habitat) { B.begin(ctx, 1, 1, spec); return { w: 1, h: 1, ox: 0, oy: 0 }; }
     spec.frames = 1; spec.framesPerVariant = true;
-    const g0 = M.buildingBox(row, v, 1, 0), y0 = Math.max(0, g0.ay - 56);
+    const g0 = M.buildingBox(row, v, 1, 0), y0 = Math.max(0, g0.ay - Math.ceil(56 * M.habitatScale(g0.fw, g0.fh)));
     const G = B.begin(ctx, g0.w, g0.h - y0, spec), env = Object.assign({}, G.env, { night: !!(v & SPR.NIGHT) });
     const g = geometry(row, v, 0, 0, hash(strHash(row.id), v), null, env);   // the building sprite's own seed, so the two layers match
     ctx.translate(0, -y0);

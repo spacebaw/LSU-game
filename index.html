@@ -720,6 +720,7 @@ input[type="checkbox"]{accent-color:var(--primary)}
 .insp-up{flex:1 1 100%;order:-1;display:flex;flex-direction:column;align-items:flex-start;gap:.4rem;margin-bottom:.4rem}
 .insp-up .btn{max-width:100%;height:auto;padding:.4rem 1.2rem;white-space:normal;text-align:left}
 .up-gain{color:var(--on-surface-variant)} .up-now{font-weight:600} .up-why{color:var(--warn-text)}
+.insp-visit{margin:0 0 .6rem;color:var(--on-surface)} .insp-visit.off{color:var(--warn-text)}
 #card-firstTie .card-kicker{color:var(--primary)}
 /* land office (L2): the sections map, the detail block, the Grounds-tab card */
 #panel-land .land-wrap{display:flex;gap:2rem;align-items:flex-start;flex-wrap:wrap;margin:1.2rem 0}
@@ -877,7 +878,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     LAND: 0, PATH: 1, ROAD: 2, BOARDWALK: 3, LEVEE: 4, CANAL: 5, FENCE: 6, PRESERVE: 7, NEAR_WATER: 8, TOUCH_MARSH_BAYOU: 9,
     TOUCH_CANAL_WATER: 10, CYPRESS: 11, MARSH_OR_PRESERVE: 12, BARRIER: 13, RESTORE: 14, UPGRADE: 15, BRIDGE: 16, FILL: 17
   });   // catalog placeRule (BRIDGE: bridge pass — water-only drag, both ends on land; FILL: L3 Dredge & fill — Marsh only, chartered land, ≥ 3 tiles from a Preserve)
-  BSU.SPR = freeze({ NIGHT: 1, DAMAGED: 2, PILINGS: 4, SCAFFOLD: 8, RUIN: 16, TIER_SHIFT: 5, TIER_MASK: 3 << 5, BOARDED: 128, FRONT_L: 256, FLOODED: 512 });   // FLOODED (art pass B3): waterline stain + sandbags; render.variantOf sets it from b.flooded   // building sprite variant bits (D17); FRONT_L = entrance (door, walk, lamps) on the SW face (design pass)
+  BSU.SPR = freeze({ NIGHT: 1, DAMAGED: 2, PILINGS: 4, SCAFFOLD: 8, RUIN: 16, TIER_SHIFT: 5, TIER_MASK: 3 << 5, BOARDED: 128, FRONT_L: 256, FLOODED: 512, COMPACT: 1024 });   // COMPACT (movement and scale pass): the building stands on the smaller footprint it had before its row / tier grew (row.compact, or the row's own under a tier that has one): painted at that size   // FLOODED (art pass B3): waterline stain + sandbags; render.variantOf sets it from b.flooded   // building sprite variant bits (D17); FRONT_L = entrance (door, walk, lamps) on the SW face (design pass)
 
   // The 43 catalog ids in GDD §0.3 row order (BSU.B_ORDER[n-1] is row n) + row 44 'bridge' (bridge pass) + rows 45 'bunkhouse' / 46 'suites' (housing tiers pass, PLAN_V2 P7) + row 47 'dredge_fill' (L3: Dredge & fill, Swamp tab after the canal) + row 48 'road_bridge' (water pass: the Road Bridge, Paths tab after the road).
   BSU.B_ORDER = freeze([
@@ -1575,8 +1576,15 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         //         morning midday afternoon evening
         weights: {
           class2: [2, 1, 2, 0], library: [1, 1, 2, 1.5], union: [1, 2, 2, 3], rec: [1, 1, 3, 2], greek: [0, 0, 1, 3], dorm: [1.5, 0.5, 1, 2.5],
-          lawn: [3, 4, 5, 5], oak: [2, 2, 3, 3], front: [2, 2, 2, 3], stroll: [1, 1, 1, 1.5]
+          lawn: [3, 4, 5, 5], oak: [2, 2, 3, 3], front: [2, 2, 2, 3], stroll: [1, 1, 1, 1.5],
+          place: [6, 6, 7, 6]   // movement and scale pass (S6): a visit to one of the campus's buildings, or a planted tree beside a path (data.js `visit`)
         },
+        placeFull: 6,                        // S6: the place kind weighs in full once the campus has this many places to visit (one statue does not draw a seventh of all free time)
+        placeReach: 60, placeStay: 20,       // …a place whose walk takes n ticks weighs 1 / (1 + n / placeReach) (60 ticks is about 12 tiles), and a visit is only started when the walk and placeStay ticks there fit before the student's class or the walk home
+        placeFair: [0.3, 60, 4], placeFairTicks: 300,   // …× (0.3 + min(60, 4 × days²)) for the days (of 300 ticks) since anybody was there: ×0.3 a moment after a visit, ×4.3 after a day, ×16 after two, ×60 after four. A building left alone soon out-pulls a busy one, so every building gets its visitors
+        plantPlaces: 24,                     // at most this many planted trees and shrubs are places at once (a campus of two hundred oaks does not swallow the visits)
+        errandShare: 0.1, errandMax: 165, errandWake: 12, errandTries: 3,   // Dawn: each place nobody has been to for a day gets one student for the day (the nearest; its first period is there, not in its hall), at most this share of the students, when the real walk is at most errandMax ticks (about 36 tiles of path: there before Night); they leave over errandWake ticks; a student whose way round is too long is passed over for the nearest from another dorm, errandTries times
+        shift: [120, 240],                   // ticks inside on a work shift at a utility (24–48 s at 1×)
         rainOutdoor: 0.1                     // in rain the outdoor kinds (lawn, oak, front, stroll) weigh this much
       },
       offscreenRate: 4, offscreenMargin: 4,  // §7
@@ -1603,9 +1611,9 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       autoTieMax: 12,                        // §3.6 access, paths pass (was connectorMax 4): a placement — a path-adjacency building or the end of a path / road / boardwalk drag — up to this many tiles from the network lays its own gravel tie (a boardwalk over water), charged and undone with it
       tieSnap: 2,                            // paths pass: a drag whose last tile is within this many tiles of the network snaps onto it in the drag's own material
       crossTieMax: 6,                        // crossings pass: a water crossing (road bridge, Pedestrian Bridge, boardwalk) ties BOTH banks; the bank that does not carry the campus tie reaches this many tiles to the nearest path / road / boardwalk / bridge, connected to campus or not
-      roadBridgeMaxSpan: 8, roadBridgeBankMax: 4,   // water pass: the Road Bridge tool's own reach (water tiles, first to last) and marsh tiles per bank; measured on 10 seeds: 99 % of straight bayou reaches are ≤ 8 water tiles (84 % ≤ 3), and banks ≤ 4 take 52 % (96) / 68 % (64) of crossings against the Campus Road's 35 % / 50 %
+      roadBridgeMaxSpan: 8,                  // water pass: the Road Bridge tool's own reach (water tiles, first to last); (movement and scale pass: the marsh on each bank is piled road at pileRoadCost, any width: roadBridgeBankMax is gone) measured on 10 seeds: 99 % of straight bayou reaches are ≤ 8 water tiles (84 % ≤ 3), and banks ≤ 4 take 52 % (96) / 68 % (64) of crossings against the Campus Road's 35 % / 50 %
       canalTieMax: 6,                        // water pass: the end of a Drainage Canal run within this many tiles of open water (or of a canal that already drains) digs itself on to it, priced and previewed with the run (Alt = no tie)
-      bridgeBankMax: 2,                      // crossings pass: a road bridge's deck also carries over up to this many marsh tiles on each bank (bridge price); bridgeMaxSpan counts the water between them
+      pileRoadCost: 22000,                   // movement and scale pass (S2): a Campus Road / Road Bridge run lays a road on pilings on every marsh tile it crosses, at this price a tile: between the Campus Road ($10k) and a bridge deck tile ($40k). Open water (the bayou, the lake) still takes a bridge span (bridgeBankMax, the old two-tile cap on a bridge's marsh bank, is gone)
       tieRefuseUntil: 5,                     // paths pass: until this many buildings are complete (Founders' excluded) a footprint that cannot be tied to the network is refused; afterwards it is allowed and becomes the tray's "Not linked" suggestion
       pilingsMult: 0.4, pilingsUpkeep: 0.05, // §0.3 row 30
       demolishRefund: 0.4, ruinRebuild: 0.6, // §4.11, §6.1.6
@@ -2313,8 +2321,15 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       allowMarsh: 'boolean', alwaysPilings: 'boolean', buildDays: 'int', unlock: 'object:unlock',
       pip: 'enum:|gator|mosquito|cell|season', effects: 'object:effects', tiers: 'array:object:tier', paint: 'object:paint',
       namePool: 'string', why: 'string', desc: 'string', blurb: 'string', demolishable: 'boolean', shelterOwn: 'boolean',
-      programs: 'array:string', college: 'string', keywords: 'string'   // colleges pass: the departments a college lists on its cards; a venue's parent college row id
+      programs: 'array:string', college: 'string', keywords: 'string',   // colleges pass: the departments a college lists on its cards; a venue's parent college row id
+      // movement and scale pass: `compact` = the footprint the row had before it grew (a saved building of that size keeps it and is drawn with SPR.COMPACT
+      // until the player rebuilds it at full size); `visit` = what students do at the building (every footprint row has one)
+      compact: 'optional:object:dims', visit: 'optional:object:visit'
     }),
+    dims: freeze({ w: 'int', h: 'int' }),
+    // how: enter (in through the door) | gather (stand in front) | look (pause at it) | watch (stand at its edge) | shift (a student worker inside) | rest (sit on or under it)
+    // to: the words after "Students come here to "; max: the most at once; w: its pull against other places; when: weights for morning, midday, afternoon, evening
+    visit: freeze({ how: 'enum:enter|gather|look|watch|shift|rest', to: 'string', max: 'int', w: 'number', when: 'array:number' }),
     unlock: freeze({
       students: 'optional:number', prestige: 'optional:number', ecology: 'optional:number', milestone: 'optional:string',
       building: 'optional:string', any: 'optional:array:object:unlock', tier: 'optional:int'
@@ -2330,6 +2345,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     tier: freeze({
       tier: 'int', name: 'string', cost: 'number', upkeep: 'number', seats: 'number', landmark: 'number', shelter: 'number',
       wr: 'int', night: 'boolean', unlock: 'object:unlock', buildDays: 'int',
+      w: 'optional:int', h: 'optional:int',   // movement and scale pass: a tier may have its own footprint (buildings.tierDims; the upgrade needs the extra ground free)
       effects: 'optional:object:tierEffects', paint: 'optional:object:tierPaint'   // more buildings pass: a tier's own effects (merged over the row's by buildings.effectsOf) and paint overrides
     }),
     tierEffects: freeze(Object.keys(EFFECTS_SCHEMA).reduce(function (o, k) { o[k] = 'optional:' + EFFECTS_SCHEMA[k]; return o; }, {})),
@@ -2574,7 +2590,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   /** One plain line per row: what it does (the build menu's first line; GDD §11.2 "say it in one breath"). */
   const BLURB = {
     path: 'A gravel walkway. Every building needs one on its edge.',
-    road: 'A paved road for buses, parades and the Stadium; bridges 3 water tiles (wider: Road Bridge).',
+    road: 'A paved road for buses and parades; on pilings over marsh; bridges 3 water tiles (wider: Road Bridge).',
     road_bridge: 'A road on concrete piers across the bayou: up to 8 water tiles, Campus Road at both ends.',
     boardwalk: 'A raised walk over marsh and water that leaves the wetland alone.',
     bridge: 'A high pedestrian span over the bayou: six feet of clearance, passable through a Cat 3 surge.',
@@ -2664,6 +2680,48 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     parade: 'A drill lawn you drag out as a block: +3 happiness within 8, more beside an ROTC Armory.'
   };
 
+  // movement and scale pass (S6): what students do at each building, on the row as `visit` {how, to, max, w, when}. Columns here: how, the words after
+  // "Students come here to ", the most at once, the pull against other places, the hours (a key of WHEN: morning, midday, afternoon, evening weights).
+  const WHEN = { d: [1, 1, 1, 1], c: [2, 2, 1, 0.3], e: [0.4, 1, 1.5, 2.5], m: [0.6, 2, 1.5, 0.6], a: [0.6, 1, 2, 1.5], s: [1.5, 1, 1, 0.3] };
+  const SHIFT = 'on a maintenance shift', CLS = 'go to class', LOOKS = 'stop and look at ';
+  const VISIT = {
+    substation: ['shift', 'check the switchgear ' + SHIFT, 1, 0.5, 's'], water_tower: ['shift', 'read the gauges ' + SHIFT, 1, 0.5, 's'],
+    generator: ['shift', 'top up the fuel ' + SHIFT, 1, 0.4, 's'], wastewater: ['shift', 'take samples for a lab class, or work a plant shift', 2, 0.5, 's'],
+    pump: ['shift', 'keep the pumps running ' + SHIFT, 1, 0.5, 's'], abatement: ['shift', 'load the fogger on a work shift', 1, 0.4, 's'],
+    recycling: ['shift', 'drop off recycling, or work a sorting shift', 2, 0.6, 's'], cistern: ['look', 'read the level for a class project', 2, 0.4, 'm'],
+    pond: ['look', 'watch the turtles from the bank', 4, 0.6, 'a'], bat_house: ['look', 'watch the bats come out at dusk', 4, 0.5, 'e'],
+    wildlife_post: ['enter', 'report a gator, or ask the officer about one', 2, 0.5, 'd'], bus_depot: ['gather', 'wait for the bus', 8, 0.9, 'a'],
+    parking: ['gather', 'walk in from their cars', 5, 0.6, 'c'],
+    founders_hall: ['enter', CLS + ' and see the registrar', 30, 1.2, 'c'], lecture_hall: ['enter', CLS, 30, 1, 'c'], library: ['enter', 'study, late into the night', 30, 1, 'e'],
+    engineering: ['enter', CLS + ' and work in the labs', 30, 1, 'c'], coastal_institute: ['enter', CLS + ' and study the marsh', 24, 1, 'c'],
+    univ_college: ['enter', CLS + ' and meet an advisor', 24, 1, 'c'], online_center: ['enter', 'record lectures and sit proctored exams', 12, 1, 'c'],
+    business_college: ['enter', CLS, 30, 1, 'c'], education_college: ['enter', CLS, 24, 1, 'c'], masscomm_school: ['enter', CLS + ' and put out the paper', 24, 1, 'c'],
+    humanities_college: ['enter', CLS, 30, 1, 'c'], art_college: ['enter', CLS + ' and work in the studios', 24, 1, 'c'], music_college: ['enter', CLS + ' and practise', 24, 1, 'c'],
+    ag_college: ['enter', CLS, 30, 1, 'c'], science_college: ['enter', CLS + ' and work in the labs', 30, 1, 'c'], honors_college: ['enter', 'go to a seminar', 16, 1, 'c'],
+    grad_school: ['enter', 'teach, research and defend a thesis', 20, 1, 'c'], rotc_armory: ['enter', 'drill, and ' + CLS, 16, 1, 'c'], law_center: ['enter', CLS + ' and argue moot court', 24, 1, 'c'],
+    vet_school: ['enter', CLS + ' and work in the clinic', 24, 1, 'c'], computer_lab: ['enter', 'print, code and finish a paper', 12, 1, 'a'],
+    concert_hall: ['enter', 'hear a concert', 24, 1, 'e'], theatre: ['enter', 'see a play', 20, 1, 'e'], band_hall: ['enter', 'rehearse with the band', 16, 1, 'a'],
+    art_gallery: ['enter', 'walk through the exhibits', 10, 1, 'a'], nat_museum: ['enter', 'walk through the exhibits', 16, 1, 'a'],
+    vet_hospital: ['enter', 'work a clinic shift, or bring in a pet', 10, 0.9, 'd'], ag_greenhouses: ['enter', 'tend the plants for a lab', 8, 0.9, 'm'],
+    campus_store: ['enter', 'buy books and school colors', 12, 1, 'm'],
+    dorm: ['enter', 'live, sleep and see friends', 30, 0.6, 'e'], res_tower: ['enter', 'live, sleep and see friends', 30, 0.6, 'e'], greek_house: ['enter', 'live, and go to the house party', 20, 0.6, 'e'],
+    bunkhouse: ['enter', 'live, sleep and see friends', 30, 0.6, 'e'], suites: ['enter', 'live, sleep and see friends', 30, 0.6, 'e'],
+    dining_hall: ['enter', 'eat', 30, 0.6, 'm'], poboy: ['gather', "queue for a po'boy", 8, 0.6, 'm'],
+    practice_field: ['watch', 'watch practice from the sideline', 10, 1.2, 'a'], stadium: ['gather', 'meet at the gates, and fill the stands on game day', 12, 1, 'a'],
+    arena: ['enter', 'watch a game or shoot around', 24, 1, 'e'], golf_course: ['enter', 'play a round', 8, 0.9, 'a'],
+    union: ['enter', 'meet friends, eat and study', 30, 0.8, 'd'], rec_center: ['enter', 'work out', 24, 0.8, 'a'], health_center: ['enter', 'see a nurse', 8, 0.8, 'd'],
+    quad: ['rest', 'sit on the grass, study and throw a disc', 12, 0.8, 'a'], bell_tower: ['look', 'hear the bells and take a picture', 8, 1, 'd'],
+    tiger_habitat: ['watch', 'watch Roux through the glass', 12, 1, 'd'], tiger_statue: ['look', "rub the tiger's paw for luck before an exam", 4, 0.8, 'c'],
+    locomotive: ['look', 'look over the old engine', 5, 0.8, 'a'], trainer_jet: ['look', 'look over the old trainer jet', 5, 0.8, 'a'],
+    parade: ['watch', 'watch the cadets drill', 6, 0.7, 'a'],
+    sculpt_still: ['look', LOOKS + 'the bronze', 3, 0.6, 'd'], sculpt_mudbug: ['look', 'take a picture with the mudbug', 4, 0.7, 'd'], sculpt_spire: ['look', LOOKS + 'the spire', 3, 0.6, 'd'],
+    sculpt_muse: ['look', LOOKS + 'the marble muse', 3, 0.6, 'd'], sculpt_ribbons: ['look', LOOKS + 'the steel ribbons', 4, 0.6, 'd'], sculpt_ring: ['look', LOOKS + 'the ring', 4, 0.6, 'd'],
+    live_oak: ['rest', 'sit in its shade', 4, 0.6, 'm'], cypress: ['look', 'stop under the cypress', 2, 0.4, 'a'], azalea: ['look', 'stop at the azaleas when they bloom', 2, 0.4, 'a'],
+    marsh_restoration: ['look', 'watch the new marsh grow in', 3, 0.5, 'a'], rookery: ['look', 'watch the egrets through binoculars', 5, 0.8, 'm']
+  };
+  // the size a row had before the movement and scale pass (a saved building of that size keeps it until the player rebuilds it; buildings.isCompact)
+  const COMPACT = { practice_field: { w: 4, h: 3 } };
+
   /** One catalog row; fills every §4.1 field from the row-number rules, then applies overrides. */
   function row(o) {
     const n = o.n, id = BSU.B_ORDER[n - 1];
@@ -2676,13 +2734,16 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       pathAdjacency: PATH_ADJ_ROWS.indexOf(n) >= 0, roadWithin: o.roadWithin || 0,
       placeRule: o.placeRule === undefined ? PLACE.LAND : o.placeRule,
       allowMarsh: id !== 'road', alwaysPilings: !!o.alwaysPilings,
-      buildDays: kind === 'footprint' ? 1 + Math.floor(w * h / 6) : (kind === 'upgrade' ? 1 : 0),
+      buildDays: kind === 'footprint' ? 1 + Math.floor((COMPACT[id] ? COMPACT[id].w * COMPACT[id].h : w * h) / 6) : (kind === 'upgrade' ? 1 : 0),   // (S16: a row that grew keeps the build time of its old site, so the football calendar keeps its pace)
       unlock: o.unlock || {}, pip: o.pip || '', effects: E(o.effects), tiers: o.tiers || [], paint: o.paint,
       namePool: o.namePool || '', why: o.why, desc: o.desc, blurb: BLURB[id] || '',
       programs: o.programs || [], college: o.college || '', keywords: o.keywords || '',   // quick wins: extra search words (the old name, what a student would type)
         // colleges pass: departments listed on the cards (each adds to applications); a venue's parent college row
       demolishable: !NOT_DEMOLISHABLE[id], shelterOwn: id === 'dorm' || id === 'res_tower' || id === 'suites'
     };
+    const v = VISIT[id];
+    if (v) r.visit = { how: v[0], to: v[1], max: v[2], w: v[3], when: WHEN[v[4]] };
+    if (COMPACT[id]) r.compact = COMPACT[id];
     return r;
   }
 
@@ -2699,7 +2760,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       effects: { surfaceId: SURF.ROAD, noise: { value: 1, radius: 1 } },
       paint: flat(['#3A3A40', '#2E2E34'], ['lights']),
       why: 'Roads carry buses, parades and the Stadium. Dorms next door hear them.',
-      desc: 'Walkable + vehicles; bridges water up to 3 tiles (and its marsh banks) at ×4; −1 happiness to adjacent dorms.' }),
+      desc: 'Walkable + vehicles; crosses marsh on pilings at $' + (BSU.params.build.pileRoadCost / 1000) + 'k a tile (the marsh under it is untouched); bridges water up to 3 tiles at ×4; −1 happiness to adjacent dorms.' }),
     row({ n: 3, name: 'Boardwalk', kind: 'drag', cost: 14000, upkeep: 150, wr: 2, placeRule: PLACE.BOARDWALK,
       effects: { surfaceId: SURF.BOARDWALK },
       paint: flat(['#8B7355', '#6F5A42'], ['stilts']),
@@ -2803,7 +2864,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       namePool: 'poboy',
       why: 'Dressed, pressed, and on the way to class.',
       desc: 'Feeds 200; dining radius 5; +2 happiness radius 5 (walk-by only); +$2k/mo.' }),
-    row({ n: 18, name: 'Practice Field', w: 4, h: 3, cost: 200000, upkeep: 3000, wr: 1,
+    row({ n: 18, name: 'Practice Field', w: 6, h: 4, cost: 200000, upkeep: 3000, wr: 1,
       unlock: { students: 200 },   // PLAN_FOOTBALL §2.4 reachability (pass C): 200, not 400; Bayou Field's bleachers stay at 400 (params.sports.engine.spring.unlockStudents mirrors this)
       effects: { teamRating: 5, attendanceSeats: 0 },
       tiers: [{ tier: 1, name: 'Bayou Field', cost: 600000, upkeep: 4000, seats: 6000, landmark: 1, shelter: 0, wr: 1, night: false, unlock: { students: 400 }, buildDays: 6 }],
@@ -2948,7 +3009,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     row({ n: 40, name: 'Tiger Habitat', w: 3, h: 3, cost: 1800000, upkeep: 12000, wr: 4,
       unlock: { students: 1000, prestige: 20 },
       effects: { landmark: 8, happiness: { value: 5, radius: 15 }, homeWinBonus: 0.05, gatorAvoidRadius: 10, special: ['tank', 'habitat'] },
-      tiers: [{ tier: 1, name: "Roux's Grand Habitat", cost: 2400000, upkeep: 18000, seats: 0, landmark: 14, shelter: 0, wr: 5, night: false, unlock: { students: 2500, prestige: 30 }, buildDays: 8,
+      tiers: [{ tier: 1, name: "Roux's Grand Habitat", cost: 2400000, upkeep: 18000, seats: 0, landmark: 14, shelter: 0, wr: 5, night: false, unlock: { students: 2500, prestige: 30 }, buildDays: 8, w: 5, h: 5,   // movement and scale pass (S13): the grand habitat takes a 5 × 5 site
         effects: { landmark: 14, happiness: { value: 7, radius: 18 }, homeWinBonus: 0.08, gatorAvoidRadius: 14, special: ['tank', 'habitat'] } }],
       paint: P({ wall: ['#9C978E', '#7C776F'], roof: 'none', roofColor: '', floors: 0, decals: [], special: 'tiger_habitat', material: 'stone', accent: '#E07020', features: ['sign:ROUX'] }),   // habitat pass: a bespoke zoo-exhibit painter (sprites_buildings.js habitatPaint) draws the pool, den, glass, plaza; the paint row only names it
       why: 'Roux lives here. The gators keep their distance. So do opponents.',
@@ -3003,7 +3064,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       effects: { surfaceId: SURF.ROAD, noise: { value: 1, radius: 1 } },
       paint: flat(['#3A3A40', '#B8B8BC'], ['stilts', 'lights'], 'bridge'),
       why: 'The bayou splits the campus. This carries road, buses and parade across.',
-      desc: 'Drag bank to bank: up to 8 water tiles and 4 marsh tiles a bank on concrete piers at $40k a deck tile; Campus Road ($10k) on the dry ground of the run; both banks tie themselves in; open to vehicles and walkers; impassable above a 4-ft surge.' }),
+      desc: 'Drag bank to bank: up to 8 water tiles on concrete piers at $40k a deck tile; road on pilings ($' + (BSU.params.build.pileRoadCost / 1000) + 'k) on the marsh of the run and Campus Road ($10k) on its dry ground; both banks tie themselves in; open to vehicles and walkers; impassable above a 4-ft surge.' }),
     // ---- colleges and venues pass: rows 49-63 colleges (one building each), 64-71 signature venues. Programs = the schools and departments of docs/CONTENT_BACKLOG.md §2 ----
     row({ n: 49, name: 'University College', w: 3, h: 2, cost: 900000, upkeep: 11000, wr: 3, unlock: { students: 300 },
       effects: { seats: 300, happiness: { value: 3, radius: 8 } },
@@ -4176,7 +4237,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     place: {}
   };
   requirements.place[PLACE.PATH] = { glyph: '↔', text: 'Drag a run across land' };
-  requirements.place[PLACE.ROAD] = { glyph: '↔', text: 'Drag a run; bridges up to 3 tiles of water, bank to bank (both ends connect themselves); not on open marsh' };
+  requirements.place[PLACE.ROAD] = { glyph: '↔', text: 'Drag a run; on pilings across marsh; bridges up to 3 tiles of water, bank to bank (both ends connect themselves)' };
   requirements.row = { road_bridge: { glyph: '↔', icon: 'road_bridge', text: 'Drag bank to bank across water (up to 8 tiles): both ends connect themselves' } };   // water pass: a row's own line wins over its placeRule's
   requirements.place[PLACE.BOARDWALK] = { glyph: '↔', text: 'Drag a run over marsh, preserve or water: both ends connect themselves' };
   requirements.place[PLACE.BRIDGE] = { glyph: '↔', text: 'Drag bank to bank across water: both ends connect themselves' };
@@ -4245,7 +4306,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         const v = BSU.validateCatalogRow(r);
         if (!v.ok) { schemaErrors += v.errors.length; fails.push(r.id + ': ' + v.errors.slice(0, 3).join('; ')); }
         for (const k of Object.keys(BSU.catalogRowSchema.effects)) check(k in r.effects, r.id + '.effects.' + k + ' present');
-        check(r.kind !== 'footprint' || r.buildDays === 1 + Math.floor(r.w * r.h / 6), r.id + ' buildDays formula');
+        check(r.kind !== 'footprint' || r.buildDays === 1 + Math.floor((r.compact ? r.compact.w * r.compact.h : r.w * r.h) / 6), r.id + ' buildDays formula');
         check(typeof r.why === 'string' && r.why.length > 0 && typeof r.desc === 'string' && r.desc.length > 0, r.id + ' why/desc');
         check(r.why.split(/\s+/).length <= 14, r.id + ' why ≤ 14 words');
         check(typeof r.blurb === 'string' && r.blurb.length > 0 && r.blurb.split(/\s+/).length <= 18, r.id + ' blurb present, ≤ 18 words');
@@ -4641,7 +4702,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       const water = (fl & WATER_FLAGS) !== 0 || type === T.OPEN_WATER || type === T.BAYOU || type === T.POND;
       const th = PH.thresholds;
       if (surf === SURF.PATH || surf === SURF.ROAD || surf === SURF.BOARDWALK || surf === SURF.BRIDGE) {
-        if (surf === SURF.BOARDWALK || surf === SURF.BRIDGE || water) {
+        const piled = surf === SURF.ROAD && type === T.MARSH && !(fl & F.DRAINED);   // movement and scale pass (S2): a road on pilings is a deck over the marsh: nobody wades on it, and it closes when the water tops it, like the road bridge it joins
+        if (surf === SURF.BOARDWALK || surf === SURF.BRIDGE || water || piled) {
           if (!water && depth < th.wading) return PA.walkClass.path;   // crossings pass: a boardwalk on ground that is not under water is a plank path (the test below read the GROUND as the water surface, so planks on any ground more than 2 ft above the normal stage — the dry bank at each end of a crossing — were impassable)
           // boardwalk / road bridge: passable unless the local surface is more than 2 ft above normal stage;
           // the Pedestrian Bridge deck (bridge pass) is 6 ft up, so it takes a 6-ft head to overtop it
@@ -6469,10 +6531,11 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     ctx.land[i] = isWater ? 0 : 1;
     ctx.waterListDirty = true; ctx.lossDirty = true;
     const canal = (fl & F.CANAL) !== 0;
-    const paved = tiles.owner[i] >= 0 || (tiles.surface[i] >= 1 && tiles.surface[i] <= 3);
     const levee = tiles.crest[i] > 0;
     const preserve = (fl & F.PRESERVE) !== 0;
     const drained = (fl & F.DRAINED) !== 0;
+    // movement and scale pass (S2): a road on pilings (a road surface on undrained marsh) is NOT paving: the marsh under the deck soaks, drains and slows the water exactly as before
+    const paved = tiles.owner[i] >= 0 || (tiles.surface[i] >= 1 && tiles.surface[i] <= 3 && !(tiles.surface[i] === BSU.SURF.ROAD && ty === T.MARSH && !drained && !isWater));
     const marsh = ty === T.MARSH && !drained && !canal;   // water pass: a canal's bed is no marsh, whatever its elevation says (no marsh absorb, no head loss, no 0.15-ft floor)
     let absorb, drain;
     // class by type (POND is Wet class)
@@ -7070,11 +7133,11 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     const deckRoad = Math.max(th.bridgeSurge, (BSU.params.render.deckFt && BSU.params.render.deckFt.road) || 0);
     for (let a = 0; a < n; a++) {
       const i = list[a];
-      if (!land[i]) {   // bridge pass: a deck over water rewalks when the live head crosses its overtop threshold (water tiles never change depth class)
+      if (!land[i] || (surf[i] === SF.ROAD && type[i] === T.MARSH && !(state.tiles.flags[i] & F.DRAINED))) {   // bridge pass: a deck over water rewalks when the live head crosses its overtop threshold (water tiles never change depth class); S2: so does a road on pilings over the marsh
         const sf = surf[i];
         if (sf === SF.ROAD || sf === SF.BOARDWALK || sf === SF.BRIDGE) {
           const lim = sf === SF.BRIDGE ? (th.pedBridgeSurge || 6) : (sf === SF.ROAD ? deckRoad : th.bridgeSurge);
-          const over = (elev[i] + D[i] - liveStage(state, ctx, i, true)) > lim ? 1 : 0;
+          const over = (elev[i] + D[i] - (land[i] ? 0 : liveStage(state, ctx, i, true))) > lim ? 1 : 0;   // (a land tile's normal stage is 0: normalStageAt)
           if (over !== dov[i]) { dov[i] = over; try { if (typeof Tn.rewalk === 'function') Tn.rewalk(state, i); } catch (e) { BSU.error('hydro', 'classCrossings', e); } }
         }
       }
@@ -11718,6 +11781,21 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   /** Chebyshev distance from a tile to the nearest tile of a footprint */
   function tileDist(tx, ty, b) { return rectDist(tx, ty, 1, 1, b.tx, b.ty, b.w, b.h); }
   function footprintOf(b) { return BSU.footprintTiles(b.tx, b.ty, b.w, b.h) || []; }
+  // movement and scale pass (S13, S16): a footprint that is not simply the row's. A TIER may carry its own (tiers[n - 1].w / .h: the Grand Habitat, 5 × 5),
+  // and a row may name the footprint it had before it grew (row.compact: the Practice Field, 4 × 3). Nothing new is saved: a building whose own
+  // w × h is smaller than its tier's is "compact" (an old save's field or upgraded habitat). It is drawn at its own size (SPR.COMPACT), keeps every tile
+  // it had and nothing else, and its card offers to rebuild it at full size when the ground is free (growQuote / grow).
+  /** the footprint {w, h} of `row` at `tier` (unrotated): the tier's own when it has one, else the row's */
+  function tierDims(row, tier) {
+    const d = { w: (row && row.w) | 0 || 1, h: (row && row.h) | 0 || 1 }, ts = row && Array.isArray(row.tiers) ? row.tiers : [];
+    for (let k = 0; k < Math.min(ts.length, tier | 0); k++) if (ts[k] && ts[k].w > 0 && ts[k].h > 0) { d.w = ts[k].w | 0; d.h = ts[k].h | 0; }   // (a later tier keeps the larger site: sprites.paintRow reads it the same way)
+    return d;
+  }
+  /** the tier a building is drawn and sized at: its own, or the one it is being rebuilt to (b.data.growTier, set while a tier with its own footprint builds) */
+  function sizeTier(b) { const g = b && b.data ? fin(b.data.growTier, 0) | 0 : 0; return Math.max(fin(b && b.tier, 0) | 0, g); }
+  /** the full footprint of building b as it stands (rotated like b) */
+  function fullDims(row, b, tier) { const d = tierDims(row, tier === undefined ? sizeTier(b) : tier), turned = (b.w | 0) !== (b.h | 0) ? ((b.w | 0) > (b.h | 0)) !== (d.w >= d.h) : (b.rot === 1 && d.w !== d.h); return turned ? { w: d.h, h: d.w } : d; }
+  function isCompactB(row, b) { if (!row || !b || row.kind !== 'footprint') return false; const d = fullDims(row, b); return (b.w | 0) * (b.h | 0) < d.w * d.h; }
   function isComplete(b) { return !!b && b.built >= 1 && !b.ruin; }
   function isClosed(b, day) { return b.closedUntil >= 0 && b.closedUntil >= day; }
   function wrOf(row, b) { const t = (b && b.tier > 0 && row.tiers[b.tier - 1]) || null; return (t && Number.isFinite(t.wr)) ? t.wr : row.wr; }
@@ -12229,6 +12307,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     return { tx: f.tx, ty: f.ty, i: BSU.idx(f.tx, f.ty), d: Math.max(Math.abs(f.tx - cx), Math.abs(f.ty - cy)) };
   }
   M.TIE_REASON = TIE_REASON;
+  /** movement and scale pass (S2): true when tile i carries a road on pilings (a road surface on a marsh tile: the marsh under it is untouched) */
+  M.isPiledRoad = function (state, i) { try { return !!(state && state.tiles && Number.isInteger(i) && i >= 0 && i < N && isPiledRoad(state, i)); } catch (e) { return false; } };
   /** complete, standing footprint buildings other than Founders' Hall (the tie-enforcement window counts these) */
   M.completedCount = function (state) { try { let n = 0; for (const b of M.list(state)) { if (!b || b.type === 'founders_hall' || !isComplete(b)) continue; const row = rowOf(b.type); if (row && row.kind === 'footprint') n++; } return n; } catch (e) { if (BSU.SELFTEST) throw e; BSU.error('buildings', 'completedCount', e); return 0; } };
   /** true while a footprint that cannot be tied to the network is refused (fewer than params.build.tieRefuseUntil complete buildings) */
@@ -12297,14 +12377,15 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         continue;
       }
       a.wet = isPed || ((isRoad || isWalk) && spanTile(state, i));
+      a.water = a.wet && !isLand(state, i);   // S2: a road's deck tile (its marsh tiles are piled road)
       let reason = '';
-      if (isRoad && a.wet) { const chk = bridgeSpanOk(state, i, run, row); if (!chk.ok) reason = chk.reason; }
-      if (!reason) { const r = M.canPlace(state, id, x, y, o); if (!r.ok) reason = r.reason || 'Cannot place here'; else { a.act = 'lay'; a.cost = fin(r.cost, 0); a.bridge = !!r.bridge; } }
+      if (isRoad && a.water) { const chk = bridgeSpanOk(state, i, run, row); if (!chk.ok) reason = chk.reason; }
+      if (!reason) { const r = M.canPlace(state, id, x, y, o); if (!r.ok) reason = r.reason || 'Cannot place here'; else { a.act = 'lay'; a.cost = fin(r.cost, 0); a.bridge = !!r.bridge; a.piled = !!r.piled; } }
       if (reason) { a.reason = reason; if (reason.indexOf('Already ') === 0) a.act = 'same'; }
     }
     let cut = -1, pre = null, post = null, cutWhy = '';
     const isRB = isRoadBridge(row);
-    if ((isPed || isRB) && !acts.some(function (a) { return a.wet; })) { for (const a of acts) if (a.act !== 'same') { a.act = 'skip'; a.reason = OVER_WATER; } }
+    if ((isPed || isRB) && !acts.some(function (a) { return isRB ? a.water : a.wet; })) { const why = (isRB && acts.some(function (a) { return a.wet; })) ? RB_MARSH : OVER_WATER; for (const a of acts) if (a.act !== 'same') { a.act = 'skip'; a.reason = why; } }   // (S2: a Road Bridge run over marsh alone is the Campus Road's job)
     else if (isRoad || isPed || isWalk) {
       const inRun = new Set(run), last = acts.length - 1;
       for (let k = 0; k <= last && cut < 0; k++) {
@@ -12324,6 +12405,15 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
           if (k === 0) pre = null;
           cutWhy = why;
           if (isWalk) cut = at + 1;   // a boardwalk is laid up to the blocked tile; the rest is "past it"
+          else if (isRoad) {   // S2: the piled road is laid up to the refused tile; a deck never ends over the water, so the water tiles just before it go too
+            let from = at; while (from > k && acts[from - 1].water) from--;
+            for (let q = from; q <= b; q++) {
+              if (acts[q].act === 'same') continue;
+              if (q <= at) { acts[q].act = 'skip'; acts[q].reason = why; }
+              else if (acts[q].act !== 'skip') { acts[q].act = 'skip'; acts[q].reason = PAST_REASON; acts[q].past = true; }   // (the rest of a refused reach keeps its own reason)
+            }
+            cut = b + 1;
+          }
           else { for (let q = k; q <= b; q++) if (acts[q].act !== 'same') { acts[q].act = 'skip'; acts[q].reason = why; } cut = b + 1; }
         }
         k = b;
@@ -12334,11 +12424,15 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         pre = null; post = null;
         for (const a of acts) if (a.act === 'landing') { a.act = 'skip'; a.reason = cutWhy || 'Bridges go over water'; }
       }
-      if (isRB && !acts.some(function (a) { return a.wet && (a.act === 'lay' || a.act === 'same'); })) {   // water pass: a Road Bridge whose span is refused lays no stray approach road
+      if (isRB && !acts.some(function (a) { return a.water && (a.act === 'lay' || a.act === 'same'); })) {   // water pass: a Road Bridge whose span is refused lays no stray approach road
         for (const a of acts) if (a.act === 'lay') { a.act = 'skip'; a.reason = cutWhy || OVER_WATER; }
       }
     }
     let crossing = false; for (const a of acts) if (a.wet && a.act === 'lay') { crossing = true; break; }
+    if (crossing && isRoad && cut >= 0) {   // S2: a road cut short at water it cannot bridge ends on its pilings at the water's edge. That is no crossing: it gets the run's ordinary tie, not a far-bank tie from a dead end
+      let lastC = null; for (let k = 0; k < cut && k < acts.length; k++) if (acts[k].act !== 'skip') lastC = acts[k];
+      if (lastC && lastC.wet) crossing = false;
+    }
     return { acts: acts, cut: cut, pre: pre, post: post, crossing: crossing };
   }
   /** the tiles a planned run will carry, in order, up to the cut (laid, landings, passed-over tiles): [[i, wet], …] */
@@ -12603,7 +12697,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
    *  placed / cost), extra: [i…] (landings just off a run that starts / ends on the water), cut (tiles not laid past a refused crossing, counted in
    *  refused), clears (plants standing on the tiles the run and its ties will lay: a surface clears its tile; clearsRun = the run's own tiles only). opts.rot is passed through. */
   M.runQuote = function (state, id, tiles, opts) {
-    const out = { n: 0, skipped: [], refused: 0, same: [], placed: 0, cost: 0, wet: 0, bridge: 0, tie: null, touches: false, cross: null, landings: 0, landingCost: 0, extra: [], cut: 0, clears: 0, clearsRun: 0, canal: null, ring: null };
+    const out = { n: 0, skipped: [], refused: 0, same: [], placed: 0, cost: 0, wet: 0, bridge: 0, piled: 0, pileCost: 0, bridgeCost: 0, tie: null, touches: false, cross: null, landings: 0, landingCost: 0, extra: [], cut: 0, clears: 0, clearsRun: 0, canal: null, ring: null };
     try {
       const row = rowOf(id); if (!row || !state || !state.tiles || !Array.isArray(tiles)) return out;
       opts = opts || {};
@@ -12614,7 +12708,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       const plan = runPlan(state, row, run, opts), laid = new Set();
       for (const a of plan.acts) {
         if (!isLand(state, a.i) || isMarsh(state, a.i)) out.wet++;
-        if (a.act === 'lay') { out.placed++; out.cost += a.cost; if (a.bridge) out.bridge++; laid.add(a.i); }
+        if (a.act === 'lay') { out.placed++; out.cost += a.cost; if (a.bridge) { out.bridge++; out.bridgeCost += a.cost; } if (a.piled) { out.piled++; out.pileCost += a.cost; } laid.add(a.i); }
         else if (a.act === 'landing') { out.placed++; out.cost += a.cost; out.landings++; out.landingCost += a.cost; laid.add(a.i); }
         else if (a.act === 'same') { if (!a.land) out.same.push(a.i); }
         else { out.skipped.push({ i: a.i, reason: a.reason }); out.refused++; if (a.past) out.cut++; }
@@ -12698,27 +12792,31 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   // water pass (N7, "vehicle bridge"): the Road Bridge row is a road whose own reach is roadBridgeMaxSpan (8) water tiles with roadBridgeBankMax (4)
   // marsh tiles per bank; it lays Campus Road on the dry ground of its run (road price) and deck over the span (its own price, the bridge
   // price), must cross water, and a Campus Road run refused for its length names it.
+  // movement and scale pass (S2, "roads through the wet ground on pilings"): a road run no longer refuses marsh. Every marsh tile of a Campus Road or
+  // Road Bridge run is a ROAD ON PILINGS (the same SURF.ROAD, on a marsh tile: nothing new is saved) at params.build.pileRoadCost, any width; the
+  // water tiles between them are still bridge deck under the reach rule below, and the deck now lands on dry ground OR on the piled road beside it
+  // (the old marsh-bank cap, bridgeBankMax / roadBridgeBankMax, is gone with its refusal). Open water wider than the reach still refuses, naming the
+  // Road Bridge. A crossing that is refused is laid up to the tile before it (the causeway reaches the water's edge), never past it.
   const SPAN_DRY = 'Bridges start from dry ground', OVER_WATER = 'Bridges go over water';
-  const MARSH_ROAD = 'Use a Boardwalk or a bridge, or raise the ground with Fill Land';   // quick wins (S4): every wet-ground refusal ends by naming Fill Land
+  const RB_MARSH = 'A Road Bridge goes over water: the Campus Road crosses marsh on pilings';
+  const MARSH_ROAD = 'Too wet: drain it, add Pilings, or raise the ground with Fill Land';   // (a footprint row under the road rule: none in the catalog; a road RUN lays pilings on marsh)
   function isRoadBridge(row) { return !!row && row.id === 'road_bridge'; }
   function spanMax(row) { return isRoadBridge(row) ? Math.max(1, fin(PB.roadBridgeMaxSpan, 8) | 0) : PB.bridgeMaxSpan; }
-  function bankMax(row) { return isRoadBridge(row) ? Math.max(0, fin(PB.roadBridgeBankMax, 4) | 0) : Math.max(0, fin(PB.bridgeBankMax, 2) | 0); }
   function rbRow() { return rowOf('road_bridge'); }
+  function pileCost() { return Math.max(0, Math.round(fin(PB.pileRoadCost, 22000))); }
+  /** S2: a road standing on pilings: a road surface on a marsh tile (the marsh under it is untouched: see hydro's tile tables and terrain.walkClassOf) */
+  function isPiledRoad(state, i) { return state.tiles.surface[i] === SURF.ROAD && isMarsh(state, i); }
   function spanLongReason(row) { return isRoadBridge(row) ? 'A Road Bridge spans ' + spanMax(row) + ' tiles at most' : 'Bridges span ' + PB.bridgeMaxSpan + ' tiles at most'; }
   function spanWaterReason(row, reach) {
     if (isRoadBridge(row)) return 'A Road Bridge spans ' + spanMax(row) + ' water tiles at most (this reach is ' + reach + ')';
     const rb = rbRow();
     return 'Bridges span ' + PB.bridgeMaxSpan + ' water tiles at most (this reach is ' + reach + ')' + (rb && reach <= spanMax(rb) ? ': use the Road Bridge (up to ' + spanMax(rb) + ')' : '');
   }
-  function spanBankReason(row, wide) {
-    const n = bankMax(row), tiles = n + (n === 1 ? ' tile' : ' tiles');
-    if (isRoadBridge(row)) return 'Marsh bank too wide for a Road Bridge (' + tiles + ' at most): cross where the marsh is narrower, or raise the ground with Fill Land';
-    const rb = rbRow();
-    return 'Marsh bank too wide for a bridge (' + tiles + ' at most): use a Boardwalk' + (rb && wide <= bankMax(rb) ? ', or the Road Bridge (' + bankMax(rb) + ')' : '');
-  }
   function spanTile(state, i) { return hasWaterFlag(state, i) || isMarsh(state, i); }
   function dryLand(state, i) { return isLand(state, i) && !isMarsh(state, i); }
-  /** true when the run (opts.tiles) contains a legal span through tile i (road bridges): a reach of ≤ bridgeMaxSpan water tiles with ≤ bridgeBankMax marsh tiles on each bank */
+  /** true when the run (opts.tiles) contains a legal span through WATER tile i (road bridges): a reach of ≤ bridgeMaxSpan water tiles (first to last
+   *  water tile of the wet stretch; a marsh island between them counts) that lands, at each end, on dry ground or on the marsh tile beside it (piled
+   *  road, laid by the same run: S2), or, where the run ends on the water, beside dry ground or an existing road */
   function bridgeSpanOk(state, i, run, row) {
     const surf = state.tiles.surface;
     if (Array.isArray(run) && run.length) {
@@ -12727,18 +12825,17 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       let a = k, b = k;
       while (a - 1 >= 0 && spanTile(state, run[a - 1])) a--;
       while (b + 1 < run.length && spanTile(state, run[b + 1])) b++;
-      let w0 = -1, w1 = -1; for (let q = a; q <= b; q++) if (hasWaterFlag(state, run[q])) { if (w0 < 0) w0 = q; w1 = q; }
-      if (w0 < 0) return { ok: false, reason: MARSH_ROAD };
-      const reach = w1 - w0 + 1, bkMax = bankMax(row);   // the reach: first to last water tile (a marsh island between them counts)
+      let w0 = -1, w1 = -1; for (let q = a; q <= b; q++) if (hasWaterFlag(state, run[q]) || !isLand(state, run[q])) { if (w0 < 0) w0 = q; w1 = q; }
+      if (w0 < 0) return { ok: true };   // marsh only: pilings, no span
+      const reach = w1 - w0 + 1;   // the reach: first to last water tile (a marsh island between them counts)
       if (reach > spanMax(row)) return { ok: false, reason: spanWaterReason(row, reach) };
-      if (w0 - a > bkMax || b - w1 > bkMax) return { ok: false, reason: spanBankReason(row, Math.max(w0 - a, b - w1)) };
-      const before = a - 1 >= 0 ? run[a - 1] : -1, after = b + 1 < run.length ? run[b + 1] : -1;
-      const landBefore = before >= 0 && dryLand(state, before), landAfter = after >= 0 && dryLand(state, after);
+      const before = w0 - 1 >= 0 ? run[w0 - 1] : -1, after = w1 + 1 < run.length ? run[w1 + 1] : -1;
+      const landBefore = before >= 0 && isLand(state, before), landAfter = after >= 0 && isLand(state, after);   // dry ground, or marsh (piled by this run)
       // an end may also be an existing bridge tile continuing off the run, or an existing road on land
       if (!landBefore && !landAfter) return { ok: false, reason: SPAN_DRY };
       if (!(landBefore && landAfter)) {
         // one end open: allowed only if the open end touches dry ground or an existing road tile
-        const openEnd = landBefore ? run[b] : run[a];
+        const openEnd = landBefore ? run[w1] : run[w0];
         let touches = false;
         for (const n of BSU.nbr4(openEnd)) if (run.indexOf(n) < 0 && (dryLand(state, n) || surf[n] === SURF.ROAD)) touches = true;
         if (!touches) return { ok: false, reason: SPAN_DRY };
@@ -12803,9 +12900,9 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         if (surf === SURF.FENCE) return 'Fence in the way';
         if (surf === SURF.BOARDWALK || surf === SURF.BRIDGE) return 'Occupied';
         if (water) { const b = bridgeSpanOk(state, i, opts.tiles, row); if (!b.ok) return b.reason; r.bridge = true; return ''; }
-        if (isMarsh(state, i)) {   // roads pass: a marsh bank inside a run's bridge span is deck (bridge price); any other marsh is refused as before
-          if (Array.isArray(opts.tiles) && opts.tiles.length > 1) { const b = bridgeSpanOk(state, i, opts.tiles, row); if (b.ok) { r.bridge = true; return ''; } return b.reason; }
-          return isRoadBridge(row) ? OVER_WATER : MARSH_ROAD;
+        if (isMarsh(state, i)) {   // movement and scale pass (S2): a road on pilings, at params.build.pileRoadCost; the Road Bridge lays them only as part of a run (it must cross water: runPlan)
+          if (isRoadBridge(row) && !(Array.isArray(opts.tiles) && opts.tiles.length > 1 && opts.tiles.indexOf(i) >= 0)) return RB_MARSH;
+          r.piled = true; return '';
         }
         if (isRoadBridge(row) && !(Array.isArray(opts.tiles) && opts.tiles.length > 1 && opts.tiles.indexOf(i) >= 0)) return OVER_WATER;   // water pass: on dry ground the Road Bridge lays road only as part of a run that crosses water
         return '';
@@ -12991,6 +13088,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       // 7. marsh → pilings
       if (marsh && !row.allowMarsh) return fail(r, 'Too wet: drain it, add Pilings, or raise the ground with Fill Land');
       if (marsh || row.alwaysPilings || opts.pilings === true) r.needsPilings = true;
+    } else if (r.piled) {
+      base = pileCost();   // S2: a road on pilings (the Campus Road's and the Road Bridge's marsh tiles alike)
     } else if (isRoadBridge(row)) {
       base = r.bridge ? row.cost : fin((rowOf('road') || row).cost, row.cost);   // water pass: the deck at the Road Bridge's own price, the approach on dry ground at the Campus Road's
     } else if (r.bridge) {
@@ -13537,7 +13636,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     if (isCanal(state, i) && cat.canal) v += cat.canal.cost;
     const s = tl.surface[i];
     if (s === SURF.PATH && cat.path) v += cat.path.cost;
-    if (s === SURF.ROAD && cat.road) v += cat.road.cost * (spanTile(state, i) ? PB.bridgeCostMult : 1);   // roads pass: a deck over the marsh bank was bridge-priced too
+    if (s === SURF.ROAD && cat.road) v += isMarsh(state, i) ? pileCost() : cat.road.cost * (hasWaterFlag(state, i) || !isLand(state, i) ? PB.bridgeCostMult : 1);   // S2: a road on pilings refunds at the pile price (a marsh-bank deck laid before the pass was bridge-priced: it refunds as pilings now)
     if (s === SURF.BOARDWALK && cat.boardwalk) v += cat.boardwalk.cost;
     if (s === SURF.BRIDGE && cat.bridge) v += cat.bridge.cost;
     if (s === SURF.FENCE && cat.gator_fence) v += cat.gator_fence.cost;
@@ -13791,14 +13890,14 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     return out;
   }
   M.upgradeQuote = function (state, id) {
-    const out = { ok: false, next: null, reason: '', needs: [], inProgress: false, doneDay: -1, gains: [], closed: false };
+    const out = { ok: false, next: null, reason: '', needs: [], inProgress: false, doneDay: -1, gains: [], closed: false, site: null, blockers: [], show: null };
     try {
       const b = M.get(state, id);
       if (!b) { out.reason = 'Pick a building'; return out; }
       const row = rowOf(b.type);
       if (!row || !Array.isArray(row.tiers) || !row.tiers.length) { out.reason = 'Nothing to upgrade'; return out; }
       const next = row.tiers.find(function (t) { return t.tier === fin(b.tier, 0) + 1; });
-      if (next) out.next = { tier: next.tier, name: next.name || ('Tier ' + next.tier), cost: fin(next.cost, 0), upkeep: fin(next.upkeep, 0), seats: fin(next.seats, 0), night: !!next.night, buildDays: fin(next.buildDays, PB.tierUpgradeDays) }; if (next) { out.gains = tierGains(row, b, next); out.closed = true; }   // more buildings pass: the real gains, and that it is closed while it builds
+      if (next) out.next = { tier: next.tier, name: next.name || ('Tier ' + next.tier), cost: fin(next.cost, 0), upkeep: fin(next.upkeep, 0), seats: fin(next.seats, 0), night: !!next.night, buildDays: fin(next.buildDays, PB.tierUpgradeDays) }; if (next) { const d = tierDims(row, next.tier); if (d.w * d.h > row.w * row.h) { out.next.w = d.w; out.next.h = d.h; } } if (next) { out.gains = tierGains(row, b, next); out.closed = true; }   // more buildings pass: the real gains, and that it is closed while it builds
       if (b.upgradeDoneDay >= 0) { out.inProgress = true; out.doneDay = b.upgradeDoneDay; out.reason = 'Upgrade in progress'; return out; }
       if (!isComplete(b)) { out.reason = b.ruin ? 'A ruin cannot be upgraded' : 'Still under construction'; return out; }
       if (!next) { out.reason = 'Top tier'; return out; }
@@ -13806,6 +13905,15 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       const pr = dep.progress();
       const okUnlock = (pr && typeof pr.unlockOk === 'function') ? pr.unlockOk(state, next.unlock) !== false : unlockOkLocal(state, next.unlock);
       if (!okUnlock) for (const n of unlockNeeds(state, next.unlock)) out.needs.push(n);
+      { const d = tierDims(row, next.tier), d0 = tierDims(row, sizeTier(b));   // movement and scale pass (S13): a tier with its own, larger footprint needs the extra ground free
+        // (the TIER must be the larger one: a building saved on its row's older, smaller site (S16) upgrades where it stands, as it always could; Rebuild at full size stays the player's own choice)
+        if (d.w * d.h > d0.w * d0.h && d.w * d.h > (b.w | 0) * (b.h | 0)) {
+          const gp = growPlan(state, b, row, next.tier);
+          out.site = { tx: gp.tx, ty: gp.ty, w: gp.w, h: gp.h, tiles: gp.all, add: gp.tiles, ok: gp.ok };   // the outline the card shows on the map before paying
+          out.blockers = gp.blockers; out.show = gp.blockers.length ? { tx: gp.blockers[0].tx, ty: gp.blockers[0].ty } : null;
+          if (!gp.ok) out.needs.push(gp.need);
+        }
+      }
       const cash = cashNeed(state, next.cost); if (cash) out.needs.push(cash);
       out.ok = out.needs.length === 0;
       if (!out.ok) out.reason = 'Needs ' + out.needs.join(' and ');
@@ -13821,11 +13929,120 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       if (!q.ok) return { ok: false, cost: (next && !q.inProgress && isComplete(b)) ? next.cost : 0, tier: b.tier, reason: q.reason || 'Cannot upgrade' };
       if (!charge(state, next.cost, 'construction', { i: BSU.idx(b.tx, b.ty) })) return { ok: false, cost: next.cost, tier: b.tier, reason: 'Not enough cash' };
       const day = dayOf(state);
+      if (q.site && q.site.ok) {   // S13: the larger footprint is taken when the work starts (nothing else can be built on it meanwhile); the site is drawn at the new tier, in scaffolding
+        const row = rowOf(b.type), gp = growPlan(state, b, row, next.tier);
+        if (gp.ok) { applyGrow(state, b, gp); b.data.growTier = next.tier; }
+      }
       b.upgradeDoneDay = day + next.buildDays;
       b.closedUntil = Math.max(b.closedUntil, b.upgradeDoneDay);
       dirtyAll(cache(state));
       return { ok: true, cost: next.cost, tier: next.tier };
     } catch (e) { if (BSU.SELFTEST) throw e; BSU.error('buildings', 'upgrade', e); return { ok: false, cost: 0, tier: 0, reason: 'Cannot upgrade' }; }
+  };
+  // ---- movement and scale pass (S13, S16): growing a building onto the ground around it -----------------------------------------------------
+  const GROW_WHAT = { 1: 'a path', 2: 'a road', 3: 'a boardwalk', 4: 'a fence', 5: 'a bridge' };
+  /** what stands on tile i that a growing footprint cannot take ('' = free ground); `b` is the building that grows (its own tiles are free) */
+  function growBlock(state, b, i, res, charterBad) {
+    const tl = state.tiles, o = tl.owner[i];
+    if (o === b.id) return '';
+    if (o >= 0) { const ob = state.buildings[o], orow = ob && rowOf(ob.type); return (ob && ob.name) || (orow && orow.name) || 'a building'; }
+    if (charterBad && charterBad[i]) return 'State land (not chartered)';
+    if (!isLand(state, i)) return 'open water';
+    if (isMound(state, i)) return 'the Mounds';
+    if (isPreserve(state, i)) return 'a Wetland Preserve';
+    if (fillBusy(state, i)) return 'ground being filled';
+    if (res && res.indexOf(i) >= 0) return 'ground kept for Founders’ Hall';
+    if (tl.crest[i] > 0) return tl.crest[i] >= 12 ? 'a floodwall' : 'a levee';
+    if (isCanal(state, i)) return 'a canal';
+    if (tl.surface[i] !== SURF.NONE) return GROW_WHAT[tl.surface[i]] || 'a surface';
+    if (isMarsh(state, i) && !b.pilings) return 'marsh (too wet without Pilings)';
+    return '';
+  }
+  /** where building b would stand at `tier`'s footprint, and what is in the way: {ok, tx, ty, w, h, all: [every tile], tiles: [the tiles to take], blockers:
+   *  [{i, tx, ty, what}], need (the words after "Needs"), clears (plants on the new tiles)}. The rectangle always contains the building as it stands; the edge
+   *  that faces its path stays where it is when the ground allows (it grows back and sideways), any other fit otherwise; with no free fit, the one with the
+   *  fewest tiles in the way is reported. */
+  function growPlan(state, b, row, tier) {
+    const d = fullDims(row, b, tier), w0 = b.w | 0, h0 = b.h | 0, out = { ok: false, tx: b.tx | 0, ty: b.ty | 0, w: w0, h: h0, all: footprintOf(b), tiles: [], blockers: [], need: '', clears: 0 };
+    const gw = d.w - w0, gh = d.h - h0;
+    if (gw < 0 || gh < 0 || (gw === 0 && gh === 0)) { out.need = 'nothing: it is at full size'; return out; }
+    const surf = state.tiles.surface, res = reservedTiles(state), acc = function (x, y) { return x >= 0 && y >= 0 && x < W && y < H && isAccessSurface(surf[y * W + x]); };
+    let frontX = false, frontY = false;   // which edge faces a path: +x (the SE edge) or +y (the SW edge), as render.frontLeftOf reads it
+    for (let y = b.ty; y < b.ty + h0 && !frontX; y++) if (acc(b.tx + w0, y)) frontX = true;
+    if (!frontX) for (let x = b.tx; x < b.tx + w0 && !frontY; x++) if (acc(x, b.ty + h0)) frontY = true;
+    if (!frontX && !frontY) frontX = true;
+    const mid = function (n) { const o = [], c = n >> 1; for (let k = 0; k <= n; k++) { const v = c + ((k & 1) ? (k + 1) >> 1 : -(k >> 1)); if (v >= 0 && v <= n && o.indexOf(v) < 0) o.push(v); } for (let v = 0; v <= n; v++) if (o.indexOf(v) < 0) o.push(v); return o; };
+    const xs = frontX ? [gw].concat(mid(gw).filter(function (v) { return v !== gw; })) : mid(gw), ys = frontY ? [gh].concat(mid(gh).filter(function (v) { return v !== gh; })) : mid(gh);
+    const cands = [];   // (dx, dy) = how far the origin moves back; the front-keeping fits first
+    for (const dx of xs) for (const dy of ys) cands.push([dx, dy, (frontX && dx !== gw) || (frontY && dy !== gh) ? 1 : 0]);
+    cands.sort(function (p, q) { return p[2] - q[2]; });
+    let best = null;
+    for (const c of cands) {
+      const tx = b.tx - c[0], ty = b.ty - c[1], blk = [], add = [];
+      const all = (tx >= 0 && ty >= 0 && tx + d.w <= W && ty + d.h <= H) ? BSU.footprintTiles(tx, ty, d.w, d.h) : null;
+      if (!all) { if (!best) best = { tx: tx, ty: ty, all: [], add: [], blk: [{ i: -1, tx: BSU.clamp(tx, 0, W - 1), ty: BSU.clamp(ty, 0, H - 1), what: 'the edge of the map' }], n: 1e6 }; continue; }
+      let bad = null; { const ch = charterRefusal(state, all); if (ch) { bad = {}; const cm = charterMask(state); for (const i of all) if (cm && cm[i] !== 1) bad[i] = 1; } }
+      for (const i of all) { if (state.tiles.owner[i] === b.id) continue; add.push(i); const what = growBlock(state, b, i, res, bad); if (what) blk.push({ i: i, tx: i % W, ty: (i / W) | 0, what: what }); }
+      if (!best || blk.length < best.n) best = { tx: tx, ty: ty, all: all, add: add, blk: blk, n: blk.length };
+      if (!blk.length) break;
+    }
+    out.tx = best.tx; out.ty = best.ty; out.w = d.w; out.h = d.h; out.all = best.all; out.tiles = best.add; out.blockers = best.blk; out.ok = best.blk.length === 0 && best.all.length > 0;
+    if (out.ok) out.clears = vegCount(state, new Set(best.add));
+    else {
+      const names = []; for (const k of best.blk) if (names.indexOf(k.what) < 0) names.push(k.what);
+      const n = best.blk.length, list = names.slice(0, 2).join(' and ') + (names.length > 2 ? ' and more' : '');
+      out.need = 'clear ground for its ' + d.w + ' × ' + d.h + ' site (' + list + (n > 1e5 ? '' : ' on ' + n + (n === 1 ? ' tile' : ' tiles')) + ' in the way)';
+    }
+    return out;
+  }
+  /** take the plan's tiles: the plants on them go (as a new building's do), the building's rectangle becomes the plan's; nothing else on the map changes */
+  function applyGrow(state, b, gp) {
+    for (const i of gp.tiles) { const e1 = {}; clearVegAt(state, i, e1); }
+    { // the new ground is levelled to the building's own when the whole site would be steeper than a footprint may be (placeInner's grading rule); the building never moves
+      const el = state.tiles.elev, old = footprintOf(b); let lo = 1e9, hi = -1e9, mean = 0;
+      for (const i of gp.all) { if (el[i] < lo) lo = el[i]; if (el[i] > hi) hi = el[i]; }
+      for (const i of old) mean += el[i]; mean /= Math.max(1, old.length);
+      if (hi - lo > PB.slopeFt) for (const i of gp.tiles) setElev(state, i, mean);
+    }
+    for (const i of footprintOf(b)) if (gp.all.indexOf(i) < 0 && state.tiles.owner[i] === b.id) { state.tiles.owner[i] = -1; rewalk(state, i); touch(state, i, 'decor'); }   // (never happens: the plan contains the old rectangle)
+    b.tx = gp.tx; b.ty = gp.ty; b.w = gp.w; b.h = gp.h;
+    for (const i of gp.all) { state.tiles.owner[i] = b.id; rewalk(state, i); touch(state, i, 'decor'); }
+    const c = cache(state); c.connectedDirty = true; c.undo = null; dirtyAll(c);
+    emit(EV.BUILDING_PLACED, { id: b.id, type: b.type, tx: b.tx, ty: b.ty, w: b.w, h: b.h, cost: 0, pilings: b.pilings, grown: true });
+  }
+  /** the footprint {w, h} of catalog row `rowId` at `tier` (unrotated): the tier's own when it has one (the Grand Habitat), else the row's */
+  M.tierDims = function (rowId, tier) { try { const row = typeof rowId === 'string' ? rowOf(rowId) : rowId; return row ? tierDims(row, fin(tier, 0) | 0) : { w: 1, h: 1 }; } catch (e) { return { w: 1, h: 1 }; } };
+  /** true when building b (struct or id) stands on a smaller footprint than its row / tier has now (a save made before the footprint grew): drawn at its own size, offered a rebuild */
+  M.isCompact = function (state, b) { try { if (Number.isInteger(b)) b = M.get(state, b); return !!b && isCompactB(rowOf(b.type), b); } catch (e) { return false; } };
+  /** the tier a building's sprite is drawn at (its tier, or the tier it is being rebuilt to while that tier's larger site is under scaffolding) */
+  M.sizeTier = function (b) { try { return b ? sizeTier(b) : 0; } catch (e) { return 0; } };
+  /** what rebuilding a compact building at full size would take: {ok, reason, compact, w, h, tx, ty, tiles: [the site], add: [the new tiles], blockers: [{i, tx, ty, what}],
+   *  show: {tx, ty} | null (the first thing in the way), clears, cost: 0}. ok = the ground is free. Nothing is moved, deleted or overlapped either way. */
+  M.growQuote = function (state, id) {
+    const out = { ok: false, reason: '', compact: false, w: 0, h: 0, tx: 0, ty: 0, tiles: [], add: [], blockers: [], show: null, clears: 0, cost: 0 };
+    try {
+      const b = M.get(state, id), row = b && rowOf(b.type);
+      if (!b || !row) { out.reason = 'Pick a building'; return out; }
+      out.compact = isCompactB(row, b); out.w = b.w; out.h = b.h; out.tx = b.tx; out.ty = b.ty;
+      if (!out.compact) { out.reason = 'Already at full size'; return out; }
+      const gp = growPlan(state, b, row, sizeTier(b));
+      out.w = gp.w; out.h = gp.h; out.tx = gp.tx; out.ty = gp.ty; out.tiles = gp.all; out.add = gp.tiles; out.blockers = gp.blockers; out.clears = gp.clears;
+      out.show = gp.blockers.length ? { tx: gp.blockers[0].tx, ty: gp.blockers[0].ty } : null;
+      if (!isComplete(b)) { out.reason = b.ruin ? 'A ruin cannot be rebuilt larger' : 'Still under construction'; return out; }
+      if (b.upgradeDoneDay >= 0) { out.reason = 'Upgrade in progress'; return out; }
+      if (!gp.ok) { out.reason = 'Needs ' + gp.need; return out; }
+      out.ok = true; return out;
+    } catch (e) { if (BSU.SELFTEST) throw e; BSU.error('buildings', 'growQuote', e); out.ok = false; out.reason = 'Cannot rebuild'; return out; }
+  };
+  /** rebuild a compact building at its full footprint (free: the art is larger, the numbers are the same); refuses with growQuote's reason. → {ok, reason, w, h} */
+  M.grow = function (state, id) {
+    try {
+      const q = M.growQuote(state, id); if (!q.ok) return { ok: false, reason: q.reason || 'Cannot rebuild', w: q.w, h: q.h };
+      const b = M.get(state, id), row = rowOf(b.type), gp = growPlan(state, b, row, sizeTier(b));
+      if (!gp.ok) return { ok: false, reason: 'Needs ' + gp.need, w: gp.w, h: gp.h };
+      applyGrow(state, b, gp);
+      return { ok: true, reason: '', w: b.w, h: b.h };
+    } catch (e) { if (BSU.SELFTEST) throw e; BSU.error('buildings', 'grow', e); return { ok: false, reason: 'Cannot rebuild', w: 0, h: 0 }; }
   };
   /** 'gatorProofDumpsters' ($5k once, dining hall) | 'nutriaBounty' (post) | 'active' (abatement) */
   M.setPolicy = function (state, id, key, value) {
@@ -15238,7 +15455,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         if (b.type === 'stadium' && nm.stadium && nm.stadium[b.tier]) b.name = nm.stadium[b.tier];
         if (b.type === 'practice_field' && b.tier === 1) b.name = (nm.stadium && nm.stadium[0]) || 'Bayou Field';
         else if (b.type !== 'stadium' && row.tiers && row.tiers[b.tier - 1] && row.tiers[b.tier - 1].name) b.name = row.tiers[b.tier - 1].name;   // more buildings pass: the Library becomes the Research Library, the Parking Lot the Parking Garage
-        b.upgradeDoneDay = -1;
+        b.upgradeDoneDay = -1; if (b.data && b.data.growTier) b.data.growTier = 0;
         if (b.closedUntil >= 0 && b.closedUntil <= day) b.closedUntil = -1;
         dirtyAll(c);
         emit(EV.BUILDING_UPGRADED, { id: b.id, type: b.type, tier: b.tier });
@@ -15462,7 +15679,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       r = M.canPlace(s, 'dorm', f.tx, f.ty + 2, { rot: 0 });
       A(!r.ok && r.reason === 'Occupied', 'overlapping founders → Occupied: ' + r.reason);
       r = M.canPlace(s, 'road', 40, 30, {});
-      A(!r.ok && r.reason === MARSH_ROAD, 'road on marsh: ' + r.reason);
+      A(r.ok && r.piled === true && r.cost === pileCost() && r.cost > rowOf('road').cost && r.cost < rowOf('road').cost * PB.bridgeCostMult, 'S2: a road on marsh stands on pilings, priced between the road and a deck tile (' + r.reason + ' ' + r.cost + ')');
       r = M.canPlace(s, 'stadium', 38, 9, {});
       A(!r.ok && r.reason === 'Needs a Road within 4', 'stadium without road: ' + r.reason);
       r = M.canPlace(s, 'dorm', 100, 3, {});
@@ -18597,6 +18814,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       gX: new Float64Array(64), gY: new Float64Array(64), gI: new Int32Array(64),   // gator positions for the flee test
       cellHead: new Int32Array(N), cellNext: new Int32Array(512),
       occW: Math.ceil(W / PM.spotPitch), occ: new Uint32Array(Math.ceil(W / PM.spotPitch) * Math.ceil(H / PM.spotPitch)), occGen: 1,
+      places: [], plantTiles: [], placeTick: -1, placeIdx: null, placeSeen: new Map(), placeSent: new Map(), placeSlow: new Map(),   // movement and scale pass (S6): the buildings students visit (rebuilt with the caches), a tick's head count, building id → the tick somebody last arrived
       hv: new Map(), hdoor: new Map()   // habitat pass: Tiger Habitat id → {n, x, y, total} the students standing at its glass this tick and everyone committed to it (rebuilt by buildGrids; render reads it for Roux); door tile → habitat id
     };
   }
@@ -18971,7 +19189,41 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     }
     if (X.pathsDirty || !X.pathTiles) { X.pathsDirty = false; for (let i = 0; i < N; i++) { const s8 = surf[i]; if ((s8 === BSU.SURF.PATH || s8 === BSU.SURF.BOARDWALK) && walk[i] > 0) pathTiles.push(i); } X.pathTiles = pathTiles; }
     if (!fronts.length) { const ff = foundersFront(state); if (walk[ff] > 0) fronts.push(ff); }
+    // movement and scale pass (S6): every complete building whose row has a `visit` and whose edge a path touches is a place students go to (the
+    // habitat keeps its own kind and cells); a planted tree or shrub with a path beside it is one too
+    const places = [], plantTiles = [];
+    for (let k = 0; k < all.length; k++) {
+      const b = all[k]; if (!b || !isComplete(b) || b.type === 'tiger_habitat') continue;
+      const row = catalogRow(b.type), v = row && row.visit; if (!v) continue;
+      const acc = accessEdges(state, b); if (!acc.length) continue;
+      places.push({ b: b, v: v, edges: acc, out: v.how !== 'enter' && v.how !== 'shift', n: 0 });
+    }
+    // a tree or shrub the player planted beside a path is a place too (at most PL.plantPlaces of them, spread over the list): a stand-in "building" of one tile
+    let nPlant = 0; for (let k = 0; k < veg.length; k++) { const v = veg[k]; if (v && v.planted && PLANT_ROW[v.type]) nPlant++; }
+    const stride = Math.max(1, Math.ceil(nPlant / Math.max(1, PL.plantPlaces)));
+    for (let k = 0, seenP = 0; k < veg.length; k++) {
+      const v = veg[k];
+      if (!v || !v.planted || !PLANT_ROW[v.type] || !BSU.inBounds(v.tx, v.ty)) continue;
+      if ((seenP++ % stride) !== 0) continue;
+      const row = catalogRow(PLANT_ROW[v.type]), vis = row && row.visit; if (!vis) continue;
+      const ti = BSU.idx(v.tx, v.ty), nb = BSU.nbr8(ti);
+      for (let q = 0; q < nb.length; q++) { const s8 = surf[nb[q]]; if (s8 >= 1 && s8 <= 3 && walk[nb[q]] > 0) { plantTiles.push(nb[q]); places.push({ b: { id: PLANT_ID0 + ti, type: PLANT_ROW[v.type], tx: v.tx, ty: v.ty, w: 1, h: 1, plant: true, closedUntil: -1 }, v: vis, edges: [nb[q]], out: true, n: 0 }); break; } }
+    }
+    X.places = places; X.plantTiles = plantTiles; X.placeTick = -1;
     X.homes = { list: homes, totalBeds: totalBeds, classes: classes, dining: dining, poboys: poboys, idle: idle, greek: greek, union: union, library: library, rec: rec, venues: venues, oakTiles: oakTiles, lawnTiles: lawnTiles, fronts: fronts, pathTiles: X.pathTiles };
+  }
+  const PLANT_ROW = { oak: 'live_oak', cypress: 'cypress', azalea: 'azalea' }, PLANT_ID0 = 1000000;   // a planted tree's place id: PLANT_ID0 + its tile (never a building id)
+  /** the tiles on a building's edge that a path, road or boardwalk lies on (walkable now): where its visitors arrive. None = no path touches it, and nobody comes */
+  function accessEdges(state, b) {
+    const out = [], edges = BSU.edgeTiles(b.tx, b.ty, b.w, b.h) || [], surf = state.tiles.surface, walk = state.tiles.walk;
+    const f = state.plot && state.plot.founders, fx = f ? fin(f.tx, -9) : -9, fy = f ? fin(f.ty, -9) : -9;   // Founders' own ring is the root of the network (buildings.js): a neighbour across one tile of its lawn is linked without a path
+    for (let k = 0; k < edges.length; k++) {
+      const e = edges[k], s8 = surf[e]; if (!(walk[e] > 0)) continue;
+      if ((s8 >= 1 && s8 <= 3) || s8 === BSU.SURF.BRIDGE) { out.push(e); continue; }
+      const x = e % W, y = (e / W) | 0;
+      if (b.type !== 'founders_hall' && x >= fx - 1 && x <= fx + 3 && y >= fy - 1 && y <= fy + 3 && !(x >= fx && x <= fx + 2 && y >= fy && y <= fy + 2) && ((x >= fx && x <= fx + 2) || (y >= fy && y <= fy + 2))) out.push(e);
+    }
+    return out;
   }
   const FRONTS = { founders_hall: 1, lecture_hall: 1, library: 1, engineering: 1, coastal_institute: 1, dorm: 1, res_tower: 1, greek_house: 1, bunkhouse: 1, suites: 1, dining_hall: 1, poboy: 1, union: 1, rec_center: 1, bell_tower: 1, health_center: 1 };
   /**
@@ -19168,6 +19420,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     a.route = []; a.routeIdx = 0; a.waitTicks = 0; a.routeFails = 0;
     if (a.state !== 'FLEE' && a.state !== 'SHELTER' && a.state !== 'BUS') a.state = 'WALK';
     a.inside = false;
+    if (a.vb >= 0 && a.vt0 >= 0) placeLearn(a, false);   // a visit given up on the way (class, the walk home, a gator): the walk there is longer than it looked
+    a.vb = -1; a.vhow = ''; a.vt0 = -1;   // movement and scale pass: the building this trip visits (set by leisure after setGoal), how, and the tick it set off (−1 once there)
     clearStand(a);
   }
   /** drop everything about standing around (spot, approach, linger, held start): a new goal, a flee or an evacuation */
@@ -19203,12 +19457,26 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   }
   /** local exhibit coordinates → world tile coordinates (sprites.habitatWorld) */
   function habWorld(b, fl, lx, ly) { return fl ? [b.tx + ly, b.ty + lx] : [b.tx + lx, b.ty + ly]; }
-  function habOpen(state, b) { return !!b && !b.flooded && !b.ruin && fin(b.built, 1) >= 1 && fin(b.hp, 1) > 0.3; }
+  function habOpen(state, b) { return !!b && !b.flooded && !b.ruin && fin(b.built, 1) >= 1 && fin(b.hp, 1) > 0.3 && !(fin(b.upgradeDoneDay, -1) >= 0); }   // (movement and scale pass: not while it is rebuilt as the Grand Habitat: the site is under scaffolding, Roux is away)
   /** twelve students at the glass or on their way: nobody else is sent there this tick */
-  function habFull(b) { const h = X.hv.get(b.id); return !!h && h.total >= HB_MAX; }
+  function habFull(b) { const h = X.hv.get(b.id); return !!h && h.total >= habCells(b).max; }
+  /**
+   * movement and scale pass (S13): the standing cells of a habitat by its site. On the 3 × 3 site: two rows of four on the plaza, four on the path outside
+   * (12). On the Grand Habitat's larger site (w tiles a side) the plaza is deeper and longer: three rows along the glass (the timber deck, then the brick)
+   * and one on the path outside, w + 1 cells each (24 cells on 5 × 5; 20 visitors at once). Depths and offsets are tiles from the building's origin.
+   */
+  function habCells(b) {
+    const w = Math.min(b.w | 0, b.h | 0);
+    if (!(w > 3)) return { xs: HB_SPOT_X, out: HB_OUT_X, ys: HB_SPOT_Y, max: HB_MAX };
+    let c = HB_GRAND.get(w);
+    if (!c) { const ys = []; for (let y = 1.25; y <= w - 1.25 + 1e-6; y += 0.5) ys.push(y); c = { xs: [w - 1.25, w - 0.75, w - 0.25], out: w + 0.25, ys: ys, max: 20 }; HB_GRAND.set(w, c); }
+    return c;
+  }
+  const HB_GRAND = new Map();
   /** the path tile just outside the middle of the plaza edge (any walkable tile along it, else the generic door) */
   function habDoor(state, b) {
-    const fl = habFrontLeft(state, b), walk = state.tiles.walk, order = [1, 0, 2];
+    const fl = habFrontLeft(state, b), walk = state.tiles.walk, n = fl ? b.w | 0 : b.h | 0, order = [];
+    for (let q = 0, c = n >> 1; q < n; q++) { const k = c + ((q & 1) ? -((q + 1) >> 1) : (q >> 1)); order.push(k < 0 || k >= n ? q : k); }   // the middle of the plaza edge first, then outward (3 wide: 1, 0, 2)
     for (let q = 0; q < order.length; q++) { const k = order[q], x = fl ? b.tx + k : b.tx + b.w, y = fl ? b.ty + b.h : b.ty + k; if (x >= 0 && y >= 0 && x < W && y < H && walk[y * W + x] > 0) return y * W + x; }
     return doorTile(state, b);
   }
@@ -19221,11 +19489,11 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   function addHabitat(choices, door, base, nHab, hb) { const sh = habShare(hb), n = Math.max(1, Math.round(sh / (1 - sh) * base / Math.max(1, nHab))); for (let q = 0; q < n; q++) choices.push(door); }
   /** the standing cells [x, y, row, …] of a habitat, nearest the glass first (row 0 beside the wall, row 1 behind it, row 2 on the path tiles outside); plaza cells need a walkable tile just outside the plaza edge for the way out */
   function habSpots(state, b, fl) {
-    const out = [], rows = [HB_SPOT_X[0], HB_SPOT_X[1], HB_OUT_X];
-    for (let r = 0; r < 3; r++) for (let k = 0; k < HB_SPOT_Y.length; k++) {
-      const p = habWorld(b, fl, rows[r], HB_SPOT_Y[k]), tx = Math.floor(p[0]), ty = Math.floor(p[1]);
+    const out = [], C = habCells(b), rows = C.xs.concat([C.out]), last = rows.length - 1;
+    for (let r = 0; r <= last; r++) for (let k = 0; k < C.ys.length; k++) {
+      const p = habWorld(b, fl, rows[r], C.ys[k]), tx = Math.floor(p[0]), ty = Math.floor(p[1]);
       if (tx < 0 || ty < 0 || tx >= W || ty >= H) continue;
-      if (r < 2) { const ox = fl ? tx : b.tx + b.w, oy = fl ? b.ty + b.h : ty; if (ox < 0 || oy < 0 || ox >= W || oy >= H || !(state.tiles.walk[oy * W + ox] > 0)) continue; }
+      if (r < last) { const ox = fl ? tx : b.tx + b.w, oy = fl ? b.ty + b.h : ty; if (ox < 0 || oy < 0 || ox >= W || oy >= H || !(state.tiles.walk[oy * W + ox] > 0)) continue; }
       else if (!standable(state, ty * W + tx)) continue;
       out.push(p[0], p[1], r);
     }
@@ -19239,7 +19507,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       const b = L[q];
       if (b.type !== 'tiger_habitat' || !habOpen(state, b) || habDoor(state, b) !== door) continue;
       const sp = habSpots(state, b, habFrontLeft(state, b)), n = sp.length / 3;
-      for (let r = 0; r < 3; r++) {
+      for (let r = 0; r < 4; r++) {
         let cnt = 0; for (let j = 0; j < n; j++) if (sp[j * 3 + 2] === r) cnt++;
         if (!cnt) continue;
         const s0 = (Math.imul(a.id + 1 + r * 977, 0x9E3779B1) >>> 12) % cnt;
@@ -19354,7 +19622,157 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     const cb = getBuilding(state, a.cls), at = cb ? doorTile(state, cb) : anchorTile(state, a.home), slot = Math.floor(cyc / PL.slotTicks) + calDay(state) * 7;
     return pickTileNear(tiles, at % W, (at / W) | 0, hashFrac((a.clique * 977 + slot) | 0, salt));
   }
-  const KIND = { class2: 0, library: 1, union: 2, rec: 3, greek: 4, dorm: 5, lawn: 6, oak: 7, front: 8, stroll: 9, habitat: 10 };
+  const KIND = { class2: 0, library: 1, union: 2, rec: 3, greek: 4, dorm: 5, lawn: 6, oak: 7, front: 8, stroll: 9, habitat: 10, place: 11, plant: 12 };
+  // ---------------------------------------------------------------------------
+  // movement and scale pass (S6): every building is somewhere to go. A row's `visit` (data.js) says what students do there (enter | shift: in through
+  // the door · gather: stand in front · look | watch | rest: stand at its edge, facing it), the most at once and the hours. One of the kinds of free
+  // time ("place") is a visit to one of them: picked by the row's pull × the hour × nearness × how long nobody has been (a building nobody has been to
+  // in a day pulls six times as hard as one in constant use), never past its cap. No agent is added: the visits come out of the same free time.
+  // ---------------------------------------------------------------------------
+  /** count who is on the way to or at each place (a.vb), once a tick */
+  function placeCounts(state) {
+    const tick = fin(state.tick, 0); if (X.placeTick === tick) return; X.placeTick = tick;
+    const L = X.places, A = state.agents; if (!X.placeIdx) X.placeIdx = new Map();
+    const idx = X.placeIdx; idx.clear();
+    for (let k = 0; k < L.length; k++) { L[k].n = 0; idx.set(L[k].b.id, k); }
+    for (let k = 0; k < A.length; k++) { const a = A[k]; if (a && a.vb >= 0 && a.state !== 'GONE') { const q = idx.get(a.vb); if (q !== undefined) L[q].n++; } }
+  }
+  /** a visit arrived: keep, per place, how much longer the walk is than needTo's straight-line estimate (1–6: wet ground, a long way round); placeWeight only offers the place to a student with that much time. A visit given up on the way (ok false: a storm, a gator) teaches nothing */
+  function placeLearn(a, ok) {
+    if (ok && a.vt0 >= 0) { const cur = X.placeSlow.get(a.vb) || 1, tick = fin(BSU.state && BSU.state.tick, a.vt0); X.placeSlow.set(a.vb, BSU.clamp(cur * 0.7 + 0.3 * (tick - a.vt0) / Math.max(8, fin(a.vest0, 8)), 1, 6)); }
+    a.vt0 = -1;
+  }
+  function placeOpen(state, b) { return !b.flooded && !b.ruin && !(fin(b.closedUntil, -1) > calDay(state)); }
+  /** ticks of walking from (tx, ty) to the nearest tile of building b (needBetween's estimate: 35 % detour at the mean of path and grass pace) */
+  function needTo(b, tx, ty) { const dx = Math.max(b.tx - tx, 0, tx - (b.tx + b.w - 1)), dy = Math.max(b.ty - ty, 0, ty - (b.ty + b.h - 1)); return (dx + dy) * 1.35 / ((SPEED_BY_CLASS[1] + SPEED_BY_CLASS[2]) * 0.5); }
+  /**
+   * how hard a place pulls right now for an agent at (tx, ty): 0 when it is full, closed, (outdoors) it rains, or the walk there plus a short stay does not
+   * fit before `until` (cycle ticks: the student's class, or the hour it turns for home) — a visit that would be cut short on the way is not started.
+   * `cb` = the hall of a class still to come (the walk on from the place to it comes off the time too).
+   */
+  function placeWeight(state, pl, part, tx, ty, out, tick, cyc, until, cb) {
+    if (pl.n >= pl.v.max || !placeOpen(state, pl.b)) return 0;
+    const b = pl.b, need = PL.needMult * needTo(b, tx, ty) * (X.placeSlow.get(b.id) || 1);   // (× what the walks there have really taken: wet ground, a long way round)
+    let due = until;
+    if (cb) due = Math.min(due, PL.classBy - PL.needMult * needTo(cb, b.tx + (b.w >> 1), b.ty + (b.h >> 1)));
+    if (cyc + need + PL.placeStay > due) return 0;
+    const seen = X.placeSeen.get(b.id), days = (seen === undefined ? 1e9 : Math.max(0, tick - seen)) / PL.placeFairTicks;
+    return pl.v.w * fin(pl.v.when[part], 1) / (1 + need / PL.placeReach) * (PL.placeFair[0] + Math.min(PL.placeFair[1], days * days * PL.placeFair[2])) * (pl.out ? out : 1);
+  }
+  /** the hour (cycle ticks) a student's free time ends: its class when that is still to come, else the walk home (schedule's own early-bird rule at Dusk) */
+  function freeUntil(state, a) {
+    if (a.assignedCycle && !a.reachedClass && !a.skipClass) return Math.min(a.classDue, PL.classBy);
+    return hashFrac(a.id, 0x6865 + calDay(state)) < PL.homeEarlyShare ? PHASE_START[SKY.DUSK] : PL.parts[3];
+  }
+  function sendPlace(state, a, pick, toTile, ticks) {
+    const b = pick.b, how = pick.v.how, tick = fin(state.tick, 0), tx = a.tx | 0, ty = a.ty | 0;
+    if (how === 'enter' || how === 'shift') setGoal(state, a, 'visit', b.id, 'plan');
+    else { setGoal(state, a, 'idle', validTile(toTile) ? toTile : pick.edges[BSU.rng.sim.int(pick.edges.length)], null); a.hang = how !== 'look'; }
+    a.vb = b.id; a.vhow = how; a.vt0 = tick; a.vest0 = Math.max(8, PL.needMult * needTo(b, tx, ty)); a.vest = ticks > 0 ? ticks : a.vest0; pick.n++;
+    X.placeSeen.set(b.id, tick); X.placeSent.set(b.id, (X.placeSent.get(b.id) || 0) + 1);
+  }
+  /** send `a` to a place: true when one was free and in reach. enter / shift go in through the door; the others walk to a path tile on its edge and stand there */
+  function goPlace(state, a, part, out, cyc) {
+    const L = X.places, n = Math.min(L.length, pickW.length), tx = a.tx | 0, ty = a.ty | 0, tick = fin(state.tick, 0), r = BSU.rng.sim;
+    placeCounts(state);
+    const toClass = a.assignedCycle && !a.reachedClass && !a.skipClass, cb = toClass ? getBuilding(state, a.cls) : null, until = freeUntil(state, a);
+    let sum = 0; for (let k = 0; k < n; k++) { const w = placeWeight(state, L[k], part, tx, ty, out, tick, cyc, until, cb); pickW[k] = w; sum += w; }
+    if (!(sum > 0)) return false;
+    let q = r.float() * sum, pick = L[n - 1];
+    for (let k = 0; k < n; k++) { q -= pickW[k]; if (q < 0) { pick = L[k]; break; } }
+    // the real walk (the route the student will use: searched now, cached for it): a place that turns out to be too far round (wet ground, a bayou with
+    // one bridge) is not set off for, and the next student allows that much longer for it (placeSlow)
+    const b = pick.b, door = pick.v.how === 'enter' || pick.v.how === 'shift', to = door ? doorTile(state, b) : pick.edges[r.int(pick.edges.length)];
+    const route = validTile(to) ? M.routeSync(state, agentTile(a), to, 'walk') : null, ticks = route ? routeTicks(state, route) : 1e9;
+    let due = until; if (cb) due = Math.min(due, PL.classBy - PL.needMult * needTo(cb, b.tx + (b.w >> 1), b.ty + (b.h >> 1)));
+    if (cyc + ticks + PL.placeStay > due) { X.placeSlow.set(b.id, BSU.clamp(Math.max(X.placeSlow.get(b.id) || 1, ticks / Math.max(8, PL.needMult * needTo(b, tx, ty))), 1, 6)); return false; }
+    sendPlace(state, a, pick, to, ticks);
+    return true;
+  }
+  /** ticks to walk a route at each tile's own pace (path, grass, wet ground, wading) */
+  function routeTicks(state, route) { let t = 0; const walk = state.tiles.walk; for (let k = 1; k < route.length; k++) t += 1 / (SPEED_BY_CLASS[walk[route[k]]] || SPEED_BY_CLASS[2]); return t; }
+  /**
+   * Dawn: the places nobody has been to for a day each get one student for the day (an errand: the shift at the pump station, the class trip to the
+   * treatment plant, the walk out to the statue), the longest-neglected first, at most PL.errandShare of the students. The student is the one nearest
+   * (it wakes there: its dorm); the errand is its first period today (it is not assigned to its ordinary class and is not in the attendance count),
+   * so it sets off at Dawn and has the whole day for the walk. The route is searched here (the agent then uses the same cached route): a place more
+   * than PL.errandMax ticks of real walking from every bed gets nobody that day, and one no route reaches gets nobody at all.
+   * This is what makes "every building has visitors" true on a campus too wide for a free-hour stroll; on a compact campus the free-time visits
+   * (goPlace) leave few errands to give out.
+   */
+  function assignErrands(state) {
+    refreshBuildingCaches(state);
+    const L = X.places, A = state.agents, tick = fin(state.tick, 0), cand = [];
+    let live = 0; for (let k = 0; k < A.length; k++) { const a = A[k]; if (!a) continue; a.errand = -1; a.errandTo = -1; if (present(a)) live++; }
+    placeCounts(state);
+    for (let k = 0; k < L.length; k++) {
+      const pl = L[k]; if (!placeOpen(state, pl.b) || pl.n >= pl.v.max) continue;
+      const seen = X.placeSeen.get(pl.b.id), idle = seen === undefined ? 1e9 : tick - seen;
+      if (idle >= PL.placeFairTicks) cand.push({ k: k, key: (pl.b.plant ? 0 : 1e10) + Math.min(idle, 1e9) + hashFrac(pl.b.id | 0, calDay(state)) });   // buildings before plants, the longest wait first, ties shuffled by the day
+    }
+    cand.sort(function (p, q) { return q.key - p.key; });
+    const cap = Math.min(cand.length, Math.ceil(live * PL.errandShare));
+    for (let c = 0; c < cap; c++) {
+      const pl = L[cand[c].k], b = pl.b, door = pl.v.how === 'enter' || pl.v.how === 'shift', to = door ? doorTile(state, b) : pl.edges[BSU.rng.sim.int(pl.edges.length)];
+      if (!validTile(to)) continue;
+      // the nearest student in a straight line; when its real walk is too long (a bayou in between), the nearest from another dorm, PL.errandTries times
+      let h0 = -9, h1 = -9;
+      for (let t = 0; t < PL.errandTries; t++) {
+        let best = null, bn = 1e9;
+        for (let k = 0; k < A.length; k++) {
+          const a = A[k]; if (!present(a) || a.errand >= 0 || a.home === h0 || a.home === h1 || a.arrival || a.aboard || a.state === 'SHELTER' || a.state === 'BUS' || a.state === 'FLEE') continue;
+          const need = needTo(b, a.tx | 0, a.ty | 0);
+          if (need < bn) { bn = need; best = a; }
+        }
+        if (!best || bn * 0.55 > PL.errandMax) break;   // (0.55: a straight line all on paths; farther than that no route is short enough)
+        const route = M.routeSync(state, agentTile(best), to, 'walk'), ticks = route ? routeTicks(state, route) : 1e9;
+        if (ticks <= PL.errandMax) { best.errand = b.id; best.errandTo = to; best.errandTicks = ticks; break; }
+        if (t === 0) h0 = best.home; else h1 = best.home;
+      }
+    }
+  }
+  /** Dawn, for the student holding an errand: off to it now (schedule). False when the place has closed or filled since */
+  function startErrand(state, a) {
+    const id = a.errand, to = a.errandTo; a.errand = -1; a.errandTo = -1;
+    placeCounts(state);
+    const q = X.placeIdx.get(id), pl = q === undefined ? null : X.places[q];
+    if (!pl || !placeOpen(state, pl.b) || pl.n >= pl.v.max) return false;
+    const wasIn = a.inside;
+    sendPlace(state, a, pl, to, a.errandTicks);
+    a.classes = 1; a.errandDay = calDay(state);
+    if (wasIn && a.state === 'WALK') { a.inside = true; a.hold = 1 + Math.floor(hashFrac(a.id, 0x6572) * PL.errandWake); a.holdIn = true; }   // they leave the dorm over a few ticks, not as one column
+    return true;
+  }
+  /** who is at building `id` now and who is on the way: {here, coming} (the card's live line; a scan of the agents, so call it at card rate) */
+  M.visitorsAt = function (state, id) {
+    const out = { here: 0, coming: 0 };
+    try {
+      const A = state.agents, b = getBuilding(state, id); if (!b) return out;
+      for (let k = 0; k < A.length; k++) {
+        const a = A[k]; if (!a || a.state === 'GONE' || a.arrival || a.aboard) continue;
+        if (a.inside) { const at = (a.target >= 0 && a.goal !== 'idle' && a.goal !== 'tile') ? a.target : a.home; if (at === id) out.here++; continue; }
+        const moving = a.state === 'WALK' || a.state === 'FLEE' || a.state === 'WADE';
+        if (a.vb === id || a.view === id) { if (moving && !a.approach) out.coming++; else out.here++; continue; }
+        if (moving) { if (a.target === id && (a.goal === 'class' || a.goal === 'dining' || a.goal === 'visit' || a.goal === 'library' || a.goal === 'home' || a.goal === 'poboy')) out.coming++; continue; }
+        if (state.tiles.owner[agentTile(a)] === id) out.here++;   // on its own ground (a lawn)
+      }
+    } catch (e) { BSU.error('agents', 'visitorsAt', e); }
+    return out;
+  };
+  /**
+   * what students do at building `id`, for its card: {how, to, text ("Students come here to …"), max, reachable, here, coming, tracked}.
+   * reachable = a path, road or boardwalk touches its edge; without one nobody comes and `text` says so.
+   */
+  M.visitInfo = function (state, id) {
+    try {
+      const b = getBuilding(state, id), row = b && catalogRow(b.type), v = row && row.visit;
+      if (!b || !v) return null;
+      const reach = accessEdges(state, b).length > 0, vis = M.visitorsAt(state, id), done = isComplete(b);
+      const text = !done ? (b.ruin ? 'A ruin: nobody comes.' : 'Once it is built, students will come here to ' + v.to + '.')
+        : (reach ? 'Students come here to ' + v.to + '.' : 'No path touches it, so no students come by. Lay a path to its edge and they will come to ' + v.to + '.');
+      return { how: v.how, to: v.to, text: text, max: b.type === 'tiger_habitat' ? habCells(b).max : v.max, reachable: reach, here: vis.here, coming: vis.coming, tracked: done && reach };
+    } catch (e) { BSU.error('agents', 'visitInfo', e); return null; }
+  };
   const KIND_NAMES = Object.keys(KIND), optK = new Int8Array(16), optW = new Float64Array(16);
   /** free time: pick a kind of place by the hour's weights among what this campus has, then the place itself; false when the campus offers nothing yet */
   function leisure(state, a, ctx, part) {
@@ -19374,6 +19792,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     if (Hc.pathTiles.length) add(KIND.stroll, Wt.stroll[part] * out);
     let nh = 0; for (let k = 0; k < Hc.idle.length; k++) { const ib = Hc.idle[k]; if (ib.type === 'tiger_habitat' && habOpen(state, ib) && !habFull(ib)) nh++; }
     if (nh && sum > 0) { const sh = habShare(); add(KIND.habitat, sum * sh / (1 - sh) * out); }   // habitat pass: its share of the strolls, by its happiness effect
+    if (X.places.length) add(KIND.place, Wt.place[part] * Math.min(1, X.places.length / PL.placeFull));   // S6: a visit to one of the campus's buildings
     if (!n) return false;
     let q = r.float() * sum, kind = optK[n - 1];
     for (let k = 0; k < n; k++) { q -= optW[k]; if (q < 0) { kind = optK[k]; break; } }
@@ -19389,11 +19808,12 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       case KIND.oak: tile = before ? pickTileNear(Hc.oakTiles, tx, ty, r.float()) : cliqueTile(state, a, Hc.oakTiles, ctx.cyc, 0x6f61); break;
       case KIND.front: tile = before ? pickTileNear(Hc.fronts, tx, ty, r.float()) : cliqueTile(state, a, Hc.fronts, ctx.cyc, 0x6672); break;
       case KIND.stroll: tile = pickTileNear(Hc.pathTiles, tx, ty, r.float()); break;
+      case KIND.place: if (goPlace(state, a, part, out, ctx.cyc)) return true; tile = Hc.pathTiles.length ? pickTileNear(Hc.pathTiles, tx, ty, r.float()) : -1; break;   // every place full or shut: a stroll
       case KIND.habitat: { let pick = r.int(nh); for (let k = 0; k < Hc.idle.length; k++) { const ib = Hc.idle[k]; if (ib.type === 'tiger_habitat' && habOpen(state, ib) && !habFull(ib) && pick-- === 0) { tile = habDoor(state, ib); break; } } break; }
       default: break;
     }
     if (b) { setGoal(state, a, 'visit', b.id, 'plan'); return true; }
-    if (tile >= 0) { setGoal(state, a, 'idle', tile, null); a.strolling = kind === KIND.stroll; a.hang = kind === KIND.lawn || kind === KIND.oak || kind === KIND.front; return true; }
+    if (tile >= 0) { setGoal(state, a, 'idle', tile, null); a.strolling = kind === KIND.stroll || kind === KIND.place; a.hang = kind === KIND.lawn || kind === KIND.oak || kind === KIND.front; return true; }
     return false;
   }
   /** Night: home, or the Library / Union for the night owls (three times as many in finals week) */
@@ -19494,6 +19914,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         a.clique = (Math.max(0, a.cls) * 31 + Math.floor(hashFrac(a.id, 0x636c) * PL.cliquesPerClass)) | 0;
         a.skipClass = ctx.sickShare > 0 && ((a.id * 37) % 100) < ctx.sickShare * 100;
         if (a.skipClass) { a.early = false; a.lateSet = false; homeGoal(state, a); a.state = 'IDLE'; return; }
+        if (a.errand >= 0 && startErrand(state, a)) { a.early = false; a.lateSet = false; a.late = false; return; }   // S6: today's first period is at the building nobody has been to (assignErrands)
         if (a.early && (a.goal === 'class' || a.goal === 'poboy') && a.state === 'WALK') { a.early = false; a.lateSet = false; a.classes = 1; if (a.goal === 'class') { a.assignedCycle = true; X.assigned++; } return; }   // set off before Dawn (leave-earlier): counted now, route kept
         a.early = false;
         if (!a.lateSet) a.late = isLate(state, a);
@@ -19532,7 +19953,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         refreshBuildingCaches(state);
         if (ctx.watch || (Hc.union.length > 0 && (calDay(state) % P.zydecoEvery) === 0)) { const d = duskSpot(state, a, r, ctx.watch); setGoal(state, a, d.goal, d.target, null); return; }
         if (a.goal === 'home' || a.goal === 'library') return;
-        if (hashFrac(a.id, 0x6865 + calDay(state)) < PL.homeEarlyShare && !(a.goal === 'dining' && !a.inside)) { homeGoal(state, a); return; }   // the early birds turn for home; the rest stay out until Night
+        if (hashFrac(a.id, 0x6865 + calDay(state)) < PL.homeEarlyShare && !(a.goal === 'dining' && !a.inside) && !(a.vb >= 0 && a.vt0 >= 0)) { homeGoal(state, a); return; }   // the early birds turn for home (not one still on its way to a visit); the rest stay out until Night
         if (a.goal === 'class' || unplanned(a, false)) planNext(state, a, ctx);
         return;
       }
@@ -19581,6 +20002,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       if (g && !g.announced) { g.announced = true; emit(EV.AGENT_ARRIVE, { count: g.count, kind: g.kind }); }
     }
     a.waveUntil = -1;
+    if (a.vb >= 0 && a.vt0 >= 0) placeLearn(a, true);
+    if (a.target >= 0 && a.goal !== 'idle' && a.goal !== 'tile' && a.target < state.buildings.length) X.placeSeen.set(a.target, fin(state.tick, 0));   // S6: somebody has just been to this building (class, a meal, home): the place kind's fairness reads it
     switch (a.goal) {
       case 'class':
         if (!a.reachedClass && a.target === a.cls) { a.reachedClass = true; a.classDue = 1e9; if (a.assignedCycle) X.reached++; }   // counted on arrival at the door of the day's FIRST class, before any dwell outside
@@ -19611,7 +20034,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       }
       case 'visit':   // campus life pass: the Union, the Library, the Rec Center, Greek Row, the dorm room: a while inside (some stand on the steps first), then the plan again
         a.next = 'plan';
-        if (!startLinger(state, a, ctx)) { a.inside = true; a.state = 'IDLE'; a.waitTicks = insideTicks(a, PL.inside); }
+        if (a.vhow === 'shift') { a.inside = true; a.state = 'IDLE'; a.waitTicks = insideTicks(a, PL.shift); }   // S6: a work shift at a utility: straight in, and longer
+        else if (!startLinger(state, a, ctx)) { a.inside = true; a.state = 'IDLE'; a.waitTicks = insideTicks(a, PL.inside); }
         break;
       case 'home': case 'library': case 'shelter':
         a.inside = true; a.state = a.goal === 'shelter' ? 'SHELTER' : 'IDLE'; a.next = null;
@@ -19652,7 +20076,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       if (a.state !== 'IDLE' || a.inside || !ctx || ctx.advisory || ctx.watch || state.setPiece || (state.sports && state.sports.game) || X.sheltering || X.evacuating) return;
       if (ctx.phase === SKY.NIGHT) { nightGoal(state, a); return; }
       const due = a.assignedCycle && !a.reachedClass && ctx.cyc >= a.classDue;
-      if (a.view < 0 && !a.strolling && !due && BSU.rng.sim.chance(PL.stayShare)) { setGoal(state, a, 'idle', agentTile(a), null); return; }   // (off the habitat's plaza always: it is not walkable ground)
+      if (a.view < 0 && !a.strolling && !due && BSU.rng.sim.chance(PL.stayShare)) { const vb = a.vb, vh = a.vhow; setGoal(state, a, 'idle', agentTile(a), null); a.vb = fin(vb, -1); a.vhow = vh || ''; return; }   // (off the habitat's plaza always: it is not walkable ground; a visitor who stays is still that building's visitor)
       planNext(state, a, ctx);
       return;
     }
@@ -19694,9 +20118,9 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       X.cellNext[k] = X.cellHead[t]; X.cellHead[t] = k + 1;
       const hid = a.view >= 0 ? a.view : ((a.goal === 'idle' && a.state === 'WALK' && a.target >= 0) ? X.hdoor.get(a.target) : undefined);   // viewing, or on the way
       if (hid !== undefined) {
-        let h = X.hv.get(hid); if (!h) { h = { n: 0, x: new Float32Array(16), y: new Float32Array(16), total: 0 }; X.hv.set(hid, h); }
+        let h = X.hv.get(hid); if (!h) { h = { n: 0, x: new Float32Array(32), y: new Float32Array(32), total: 0 }; X.hv.set(hid, h); }
         h.total++;
-        if (a.view >= 0 && !a.approach && a.state === 'IDLE' && h.n < 16) { h.x[h.n] = a.tx; h.y[h.n] = a.ty; h.n++; }
+        if (a.view >= 0 && !a.approach && a.state === 'IDLE' && h.n < 32) { h.x[h.n] = a.tx; h.y[h.n] = a.ty; h.n++; }
       }
       if (a.approach && a.spotX >= 0) X.occ[Math.floor(a.spotY * inv) * X.occW + Math.floor(a.spotX * inv)] = X.occGen;
       else if (a.state === 'IDLE' || a.state === 'SIT' || a.state === 'CHEER') X.occ[Math.floor(a.ty * inv) * X.occW + Math.floor(a.tx * inv)] = X.occGen;
@@ -19759,6 +20183,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     a.approach = false; a.spotX = -1; a.spotY = -1; a.view = -1;
     if (a.goal === 'idle' && a.target === i && claimHabitatSpot(state, a, i)) { a.sitPlan = false; return; }   // habitat pass: a place at the glass
     if (claimSpot(state, a, i)) a.approach = Math.abs(a.spotX - a.tx) + Math.abs(a.spotY - a.ty) > 0.02;
+    if (!a.approach && a.vb >= 0) facePlace(state, a);
     a.sitPlan = false;
     if (canSit && a.state === 'IDLE' && !(ctx && (ctx.rain || ctx.advisory)) && state.tiles.surface[i] === BSU.SURF.NONE && depthAt(state, i) < 0.05 && BSU.rng.sim.chance(PM.sitShare)) a.sitPlan = true;
   }
@@ -19780,8 +20205,18 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     if (dist >= len) { a.tx = a.spotX; a.ty = a.spotY; finishApproach(state, a, ctx); }
     return true;
   }
+  /** S6: a visitor who stands at a building's edge turns to face it */
+  function facePlace(state, a) {
+    if (!(a.vb >= 0) || a.inside) return;
+    let b = getBuilding(state, a.vb);
+    if (!b && a.vb >= PLANT_ID0 && X.placeIdx) { const q = X.placeIdx.get(a.vb); b = q === undefined || !X.places[q] ? null : X.places[q].b; }   // a planted tree
+    if (!b) return;
+    const dx = b.tx + b.w / 2 - a.tx, dy = b.ty + b.h / 2 - a.ty; if (dx * dx + dy * dy < 0.01) return;
+    a.hd = Math.atan2(dy, dx); a.dir = M.dirOf(dx, dy);
+  }
   function finishApproach(state, a, ctx) {
     a.approach = false;
+    if (a.vb >= 0 && !a.enter) facePlace(state, a);
     if (a.enter) { a.enter = false; a.inside = true; a.waitTicks = insideTicks(a, a.goal === 'visit' ? PL.inside : PL.classTicks); a.spotX = -1; a.spotY = -1; return; }
     if (a.sitPlan) { a.sitPlan = false; if (a.state === 'IDLE') a.state = 'SIT'; }
   }
@@ -20019,7 +20454,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     else if (a.state === 'SIT' && !moving) a.anim = 'sit';
     else if (a.state === 'WADE' || (moving && inWater)) a.anim = 'splash';
     else if (moving) a.anim = a.prop === 'umbrella' ? 'umbrella' : (a.prop === 'foam' ? 'foam' : (a.prop === 'beads' ? 'beads' : (a.prop === 'tube' ? 'tube' : 'walk')));
-    else a.anim = (a.view >= 0 && !a.approach && a.state === 'IDLE') ? habitatPose(state, a, ctx) : 'idle';
+    else a.anim = ((a.view >= 0 || (a.vb >= 0 && (a.vhow === 'look' || a.vhow === 'watch'))) && !a.approach && !a.inside && a.state === 'IDLE') ? habitatPose(state, a, ctx) : 'idle';   // (S6: a picture of the statue, binoculars at the rookery, a wave at practice)
     a.frame = moving ? (a.frame + 1) & 1023 : (ctx.tick >> 3) & 1023;
   }
   function samplePresent(state, a, ctx) {
@@ -20551,6 +20986,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       const sp = state.setPiece ? state.setPiece.kind : null;
       const phaseChanged = ctx.phase !== X.lastPhase || game !== X.lastGame || sp !== X.lastSetPiece;
       if (phaseChanged) {
+        if (ctx.phase === SKY.DAWN && X.lastPhase !== SKY.DAWN && !game && !sp) guard('errands', function () { assignErrands(state); });   // S6: before the day's plans are made
         if (ctx.phase === SKY.DAWN && X.lastPhase !== SKY.DAWN) { X.assigned = 0; X.reached = 0; X.served.clear(); X.skips = 0; X.turnedAway = 0; for (let k = 0; k < A.length; k++) if (A[k]) A[k].hungry = false; }   // P6: every kitchen's count and every skipped lunch start over at Dawn
         if (ctx.phase === SKY.DUSK && X.lastPhase !== SKY.DUSK && X.lastPhase !== -1) X.lastAttendance = X.assigned ? X.reached / X.assigned : 1;
         if (ctx.phase === SKY.DUSK && X.lastPhase !== SKY.DUSK) X.poboyRuns.clear();   // the morning's Po'boy runs are counted from the leave-earlier window before Dawn
@@ -20641,6 +21077,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
 
   /** test hooks (functions only, D46): route-cache / queue inspection */
   M._debug = {
+    placeWeights: function (state, agentId, cyc, part) { refreshBuildingCaches(state); placeCounts(state); const a = state.agents[agentId], toClass = a.assignedCycle && !a.reachedClass && !a.skipClass, cb = toClass ? getBuilding(state, a.cls) : null, until = toClass ? Math.min(a.classDue, PL.classBy) : (hashFrac(a.id, 0x6865 + calDay(state)) < PL.homeEarlyShare ? PHASE_START[SKY.DUSK] : PL.parts[3]); return { until: until, toClass: toClass, list: X.places.map(function (pl) { return { type: pl.b.type, w: placeWeight(state, pl, part, a.tx | 0, a.ty | 0, 1, fin(state.tick, 0), cyc, until, cb), need: needTo(pl.b, a.tx | 0, a.ty | 0) }; }) }; },
+    places: function (state) { refreshBuildingCaches(state); placeCounts(state); return { places: X.places.map(function (p) { return { id: p.b.id, type: p.b.type, how: p.v.how, max: p.v.max, n: p.n, edges: p.edges.length, sent: X.placeSent.get(p.b.id) || 0 }; }), plantTiles: X.plantTiles.slice() }; },   // S6: the buildings students visit now, and the path tiles beside planted trees
     cacheSize: function () { return X.routeCache.size; },
     cacheHas: function (from, to, grid) { return X.routeCache.has(routeKey(from, to, grid || 'walk')); },
     queueSize: function () { return X.queue.length; },
@@ -20651,7 +21089,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     // habitat pass (tests): the share of idle strolls a habitat draws, n idle picks, and a habitat's front / door / standing cells ([x, y, row, …])
     habShare: function () { return habShare(); },
     idleTargets: function (state, n) { const out = [], a = state.agents[0]; for (let k = 0; k < n; k++) out.push(idleSpot(state, a, BSU.rng.sim, false)); return out; },
-    habitat: function (state, id) { const b = getBuilding(state, id); if (!b) return null; const fl = habFrontLeft(state, b); return { fl: fl, door: habDoor(state, b), spots: habSpots(state, b, fl), max: HB_MAX, spotX: HB_SPOT_X.slice(), spotY: HB_SPOT_Y.slice(), outX: HB_OUT_X }; }
+    habitat: function (state, id) { const b = getBuilding(state, id); if (!b) return null; const fl = habFrontLeft(state, b); const C = habCells(b); return { fl: fl, door: habDoor(state, b), spots: habSpots(state, b, fl), max: C.max, spotX: Array.from(C.xs), spotY: Array.from(C.ys), outX: C.out }; }
   };
 
   // ---------------------------------------------------------------------------
@@ -20809,6 +21247,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         // three agents stranded on an island
         for (let k = 7; k < 10; k++) { const t = BSU.idx(3 + k, 50); const a = s.agents[k]; a.tx = ((t % W)) + 0.5; a.ty = (((t / W) | 0)) + 0.5; a.lastTile = t; for (let y = 48; y <= 52; y++) for (let x = 5; x <= 15; x++) s.tiles.walk[BSU.idx(x, y)] = 0; s.tiles.walk[t] = 2; }
         s.tick = 0;
+        refreshBuildingCaches(s); for (let k = 0; k < X.places.length; k++) X.placeSeen.set(X.places[k].b.id, 0);   // (no errand today: one of ten would have its first period at a building nobody has been to, and this block counts the hall's ten)
         run(s, 180, false);   // Dawn → Day → Golden → Dusk (175)
         const ca = M.classAttendance(s);
         A(Math.abs(ca - 0.7) < 1e-9, 'classAttendance 7/10 = ' + ca + ' counters ' + JSON.stringify(M._debug.counters()));
@@ -28210,11 +28649,30 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   const TIER_ROWS = new WeakMap();
   M.paintRow = function (row, variant) {
     const n = row && Array.isArray(row.tiers) && row.tiers.length ? tierOf(row, variant) : 0;
-    if (n <= 0) return row;
-    const t = row.tiers[n - 1];
-    if (!t || !t.paint) return row;
+    // movement and scale pass: the footprint a sprite is painted on. SPR.COMPACT = the row's old, smaller footprint (a saved building that has not been
+    // rebuilt at full size: row.compact, or the row's own w × h under a tier that has a larger one); otherwise the footprint of the tiers up to this one
+    // (data.tiers[k].w / h), else the row's own.
+    const compact = !!(row && (variant & SPR.COMPACT));
+    let w = row ? (row.baseW || row.w) : 1, h = row ? (row.baseH || row.h) : 1;   // (baseW / baseH: `row` is itself one of these clones, e.g. the row a painter was handed)
+    if (compact) { if (row.compact) { w = row.compact.w; h = row.compact.h; } }   // (a row with no `compact`: its own footprint, whatever the tier's)
+    else for (let k = 0; k < n; k++) { const tk = row.tiers[k]; if (tk && tk.w > 0 && tk.h > 0) { w = tk.w; h = tk.h; } }
+    const t = n > 0 ? row.tiers[n - 1] : null, sized = !!row && (w !== row.w || h !== row.h);
+    if (!sized && !(t && t.paint)) return row;
     let list = TIER_ROWS.get(row); if (!list) { list = []; TIER_ROWS.set(row, list); }
-    return list[n] || (list[n] = Object.assign({}, row, { paint: Object.assign({}, row.paint, t.paint), tierPaint: n }));
+    const slot = n * 2 + (compact ? 1 : 0);
+    return list[slot] || (list[slot] = Object.assign({}, row, { w: w, h: h, baseW: row.baseW || row.w, baseH: row.baseH || row.h, paint: (t && t.paint) ? Object.assign({}, row.paint, t.paint) : row.paint, tierPaint: n }));
+  };
+  /**
+   * movement and scale pass (S16): the layout of a Practice Field of fw × fh tiles (field space: X along its length), shared by both painters and by render's
+   * football layer: the playing rect, the Bayou Field stand (tier I) and the rows its fans sit on [X0, X1, Y, lift], back to front. The 4 × 3 field of an
+   * older save keeps the layout it was painted with; the full 6 × 4 field has its stand clear of the far sideline, three treads deep, for full-size fans.
+   */
+  M.practiceGeom = function (fw, fh) {
+    fw = Math.max(1, +fw || 1); fh = Math.max(1, +fh || 1);
+    const c = fw / 2;
+    if (fw * fh <= 12) return { big: false, x0: 0.6, y0: 0.3, x1: fw - 0.6, y1: fh - 0.3, stand: { x0: c - 0.75, x1: c + 0.75, y0: 0.2, y1: 0.7, h: 8, steps: 4 }, booth: [c, 0.26, 8], rows: [[c - 0.72, c + 0.72, 0.45, 6]] };
+    return { big: true, x0: 0.7, y0: 1.0, x1: fw - 0.7, y1: fh - 0.35, stand: { x0: c - 1.7, x1: c + 1.7, y0: 0.06, y1: 0.84, h: 13.5, steps: 3 }, booth: [c, 0.1, 13.5],
+      rows: [[c - 1.55, c + 1.55, 0.19, 10.5], [c - 1.55, c + 1.55, 0.45, 6], [c - 1.55, c + 1.55, 0.71, 1.5]] };
   };
   M.buildingBox = function (row, variant, zoom, rot) {
     variant = Number.isFinite(variant) ? Math.max(0, variant | 0) : 0;
@@ -28233,7 +28691,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     if (floors === 0 && roof !== 'bowl' && roof !== 'none' && !sp) roofH = 0;
     const lift = (variant & SPR.PILINGS) ? LIFT_PX : 0;
     const wallH = floors * FLOOR_PX;
-    const extraTop = sp === 'stadium' ? STAD_TOP[Math.max(0, Math.min(3, tier))] : (EXTRA_TOP[sp] || 0);
+    // (movement and scale pass: the habitat on its tier's larger site is the same exhibit drawn larger, so its headroom grows with it)
+    const extraTop = sp === 'stadium' ? STAD_TOP[Math.max(0, Math.min(3, tier))] : Math.ceil((EXTRA_TOP[sp] || 0) * (sp === 'tiger_habitat' ? Math.max(1, Math.min(fw0, fh0) / 3) : 1));
     const gw = (fw + fh) * 32, gh = (fw + fh) * 16;
     const w = gw + 2 * PAD, h = gh + wallH + roofH + lift + extraTop + 2 * PAD;
     const ox = -fw * 32 - PAD, oy = -((fw + fh - 1) * 16 + wallH + roofH + lift + extraTop) - PAD;
@@ -29636,10 +30095,13 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   M.habitatPool = habPool;
   let habBoxMemo = null;
   /** a point of the exhibit (local X, Y at height z px) as a 1× pixel offset from the building sprite's anchor — for the lights pass (render_fx lights the plaza lamps with it) */
-  M.habitatPoint = function (frontLeft, X, Y, z) {
+  M.habitatPoint = function (frontLeft, X, Y, z, K) {
     const g = habBoxMemo || (habBoxMemo = M.buildingBox(BSU.data.catalog.tiger_habitat, 0, 1, 0)), p = frontLeft ? fpPt(g, Y, X, z) : fpPt(g, X, Y, z);
-    return [p[0] - g.ax, p[1] - g.ay];
+    const k = K > 1 ? K : 1;   // movement and scale pass: on a larger site the exhibit is scaled about the footprint's bottom corner (16 px under the anchor)
+    return [(p[0] - g.ax) * k, (p[1] - g.ay - 16) * k + 16];
   };
+  /** the scale of the exhibit on a footprint of w × h tiles: 1 on the 3 × 3 site, 5 / 3 on the Grand Habitat's 5 × 5 (local HABITAT units × K = tiles) */
+  M.habitatScale = function (w, h) { const k = Math.min(+w || 3, +h || 3) / 3; return k > 1.001 ? k : 1; };
   let hbX = 0, hbY = 0;
   const toneAt = M.toneAt;
 
@@ -29648,9 +30110,10 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     const seed = g.seed | 0, FZ = HAB.FLOOR_Z, WZ = HAB.WALL_Z, front = layer === 1, fr = (frame | 0) & 3;
     const site = layer === 2 ? (((frame | 0) % 3) + 3) % 3 : -1;           // construction stage 0..2 (layer 2: over the graded-dirt site that drawGrounds painted), else -1
     const litX = T, litY = !T;                                              // which local face (+X, +Y) is the SW (lit) one
-    const pt = (lx, ly, z) => (T ? fpPt(g, ly, lx, z) : fpPt(g, lx, ly, z));
+    const K = M.habitatScale(g.fw, g.fh);                                   // movement and scale pass: the same layout stretched over the tier's larger site (the pen keeps its wall heights)
+    const pt = (lx, ly, z) => (T ? fpPt(g, ly * K, lx * K, z) : fpPt(g, lx * K, ly * K, z));
     const inv = (px, py, z) => {                                            // screen pixel on the plane z → local (X, Y) in hbX, hbY
-      const d = (px - g.ax) / 32 - (g.fh - g.fw), s = (py - g.ay - 16 + z + g.lift) / 16 + g.fw + g.fh, wx = (s + d) / 2, wy = (s - d) / 2;
+      const d = (px - g.ax) / 32 - (g.fh - g.fw), s = (py - g.ay - 16 + z + g.lift) / 16 + g.fw + g.fh, wx = (s + d) / 2 / K, wy = (s - d) / 2 / K;
       if (T) { hbX = wy; hbY = wx; } else { hbX = wx; hbY = wy; }
     };
     const region = (x0, y0, x1, y1, z, fn) => {                             // every pixel of the local rect on the plane z → fn(px, py, lx, ly)
@@ -30164,16 +30627,17 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       const fw = g.fw, fh = g.fh;
       // turf in half-tile stripes across the true footprint quad, a white boundary, goalposts at both ends
       for (let s = 0; s < fw * 2; s++) fpPoly(P, g, [[s / 2, 0], [(s + 1) / 2, 0], [(s + 1) / 2, fh], [s / 2, fh]], (s & 1) ? mix(TURF[2], TURF[1], 0.4) : TURF[2]);
-      const m = 0.3;
-      fpLine(P, g, [m, m], [fw - m, m], X.white); fpLine(P, g, [m, fh - m], [fw - m, fh - m], X.white); fpLine(P, g, [m, m], [m, fh - m], X.white); fpLine(P, g, [fw - m, m], [fw - m, fh - m], X.white);
-      fpLine(P, g, [fw / 2, m], [fw / 2, fh - m], shade(X.white, 0.9));
-      const n = fpPt(g, fw - 0.6, fh / 2, 0), w2 = fpPt(g, 0.6, fh / 2, 0);
+      const PG = M.practiceGeom(fw, fh), m = 0.3, my0 = PG.big ? PG.y0 : m, my1 = PG.big ? PG.y1 : fh - m, cy = (PG.y0 + PG.y1) / 2;   // (the 4 × 3 field keeps its old lines)
+      fpLine(P, g, [m, my0], [fw - m, my0], X.white); fpLine(P, g, [m, my1], [fw - m, my1], X.white); fpLine(P, g, [m, my0], [m, my1], X.white); fpLine(P, g, [fw - m, my0], [fw - m, my1], X.white);
+      fpLine(P, g, [fw / 2, my0], [fw / 2, my1], shade(X.white, 0.9));
+      const n = fpPt(g, fw - 0.6, PG.big ? cy : fh / 2, 0), w2 = fpPt(g, 0.6, PG.big ? cy : fh / 2, 0);
       decalAt(P, 'goalposts', w2[0] - 4, w2[1] - 20, 0, g.seed + 1);
       decalAt(P, 'goalposts', n[0] - 4, n[1] - 20, 0, g.seed);
       const b1 = fpPt(g, fw * 0.4, fh * 0.55, 0), b2 = fpPt(g, fw * 0.6, fh * 0.45, 0);
       P.rect(b1[0] - 2, b1[1] - 3, 4, 3, PAL.purple); P.rect(b2[0] - 2, b2[1] - 3, 4, 3, PAL.purple);
       if (g.tier >= 1) {
         const bp = fpPt(g, fw / 2, 0.45, 0);
+        if (PG.big) { decalAt(P, 'bleachers', bp[0] - 56, bp[1] - 30, 0, g.seed); decalAt(P, 'bleachers', bp[0] + 8, bp[1] + 2, 0, g.seed); }   // two lengths of bleachers along the far sideline
         decalAt(P, 'bleachers', bp[0] - 24, bp[1] - 14, 0, g.seed);
         P.text('BAYOU FIELD', bp[0] - 28, bp[1] - 24, PAL.gold);
       }
@@ -30760,7 +31224,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     g.paint = row.paint || {};
     g.seed = hash(strHash(row.id), (hash(strHash(row.id), v) ^ v) >>> 0);   // the building sprite's own seed, so the two layers match pixel for pixel
     g.tone = (v & SPR.DAMAGED) ? 0.8 : 1; g.frontLeft = !!(v & SPR.FRONT_L);
-    const y0 = Math.max(0, g.ay - 56);   // the foreground walls and glass lie on the two lower edges: drop the empty top of the canvas (≈ 45 % of the atlas memory of this layer)
+    const y0 = Math.max(0, g.ay - Math.ceil(56 * M.habitatScale(g.fw, g.fh)));   // the foreground walls and glass lie on the two lower edges: drop the empty top of the canvas (≈ 45 % of the atlas memory of this layer)
     begin(ctx, g.w, g.h - y0, spec.zoom);
     habitatPaint(ctx, offsetPen(tonePen(pen(ctx, g.zoom), g.tone), 0, -y0), g, row, v, 0, 1);
     return { w: g.w, h: g.h - y0, ox: g.ox, oy: g.oy + y0 };
@@ -32192,16 +32656,21 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     for (let s = 0; s < fw * 2; s++) B.fillQuadShaded(ctx, quadT(g, [[s / 2, 0], [(s + 1) / 2, 0], [(s + 1) / 2, fh], [s / 2, fh]]), C.turf, { face: 'top', material: 'wood', t: (s & 1) ? -0.16 : 0.04, noAO: true }, env);
     const q = bodyQuad(g); B.macroGrain(ctx, q, 0.25, env);
     line(ctx, q[3], q[2], 1.4, C.turf, -0.6, 0.8); line(ctx, q[2], q[1], 1.4, C.turf, -0.6, 0.8);
-    const F = { x0: 0.6, y0: 0.3, x1: fw - 0.6, y1: fh - 0.3 };
+    const PG = M.practiceGeom(fw, fh), F = { x0: PG.x0, y0: PG.y0, x1: PG.x1, y1: PG.y1 }, fcy = (F.y0 + F.y1) / 2;   // movement and scale pass: the layout render's football layer reads too
     const wl = (a, c, w, t, al) => line(ctx, fT(g, a[0], a[1], 0.2), fT(g, c[0], c[1], 0.2), w, C.white, t, al);
     wl([F.x0, F.y0], [F.x1, F.y0], 0.9, 0, 0.9); wl([F.x0, F.y1], [F.x1, F.y1], 0.9, 0, 0.9); wl([F.x0, F.y0], [F.x0, F.y1], 0.9, 0, 0.9); wl([F.x1, F.y0], [F.x1, F.y1], 0.9, 0, 0.9);
     wl([fw / 2, F.y0], [fw / 2, F.y1], 0.8, -0.1, 0.8);
     if (lod0) for (let k = 1; k < 10; k++) { if (k === 5) continue; const x = F.x0 + (F.x1 - F.x0) * k / 10; wl([x, F.y0 + 0.05], [x, F.y1 - 0.05], 0.6, -0.1, 0.45); }
-    goalpost(ctx, fT(g, F.x0, fh / 2, 0), env); goalpost(ctx, fT(g, F.x1, fh / 2, 0), env);
-    bench(ctx, g, fw * 32 * 0.4, fh * 32 * 0.55, C.purple, env); bench(ctx, g, fw * 32 * 0.6, fh * 32 * 0.45, C.purple, env);
+    goalpost(ctx, fT(g, F.x0, fcy, 0), env); goalpost(ctx, fT(g, F.x1, fcy, 0), env);
+    if (PG.big) {   // the team benches along the near sideline, a water table, tackling dummies and a cone line behind the far end zone (the players are live: render's drill)
+      for (const u of [0.3, 0.42, 0.58, 0.7]) bench(ctx, g, fw * 32 * u, (F.y1 + 0.2) * 32, C.purple, env);
+      { const tp = fT(g, fw * 0.5, F.y1 + 0.2, 0); B.fillQuadShaded(ctx, [[tp[0] - 3, tp[1] - 3.4], [tp[0] + 3, tp[1] - 3.4], [tp[0] + 3, tp[1] - 1], [tp[0] - 3, tp[1] - 1]], C.gold, { face: 'sw', material: 'cloth', noAO: true }, env); B.orb(ctx, tp[0], tp[1] - 4.8, 1.5, 1.6, C.gold, -0.15, {}); }
+      for (let k = 0; k < 3; k++) { const dp = fT(g, 0.34, F.y0 + 0.5 + k * 0.6, 0); B.shadow(ctx, { x: dp[0] + 1, y: dp[1] + 0.2, rx: 2.2, ry: 0.8, a: 0.25 }, env); B.fillQuadShaded(ctx, [[dp[0] - 1.5, dp[1] - 8], [dp[0] + 1.5, dp[1] - 8], [dp[0] + 1.5, dp[1]], [dp[0] - 1.5, dp[1]]], C.purple, { face: 'sw', material: 'cloth', noAO: true }, env); B.orb(ctx, dp[0], dp[1] - 8.6, 1.5, 1.4, C.purple, 0.2, { noRim: true }); }
+      if (lod0) for (let k = 0; k < 5; k++) { const cp = fT(g, fw - 0.36, F.y0 + 0.3 + k * 0.45, 0); ctx.fillStyle = tone(C.gold, 0.1, 1); ctx.beginPath(); ctx.moveTo(cp[0] - 1.1, cp[1]); ctx.lineTo(cp[0] + 1.1, cp[1]); ctx.lineTo(cp[0], cp[1] - 2.6); ctx.closePath(); ctx.fill(); }
+    } else { bench(ctx, g, fw * 32 * 0.4, fh * 32 * 0.55, C.purple, env); bench(ctx, g, fw * 32 * 0.6, fh * 32 * 0.45, C.purple, env); }
     if ((g.tier | 0) >= 1) {
-      stand(ctx, g, { x0: fw / 2 - 0.75, x1: fw / 2 + 0.75, y0: 0.2, y1: 0.7 }, 'y1', 0, 8, 4, night, env);
-      const bt = miniBox(ctx, g, fw * 16, 0.26 * 32, 5, 2.5, 5, C.black, 'paint', env, 8);
+      stand(ctx, g, { x0: PG.stand.x0, x1: PG.stand.x1, y0: PG.stand.y0, y1: PG.stand.y1 }, 'y1', 0, PG.stand.h, PG.stand.steps, night, env);
+      const bt = miniBox(ctx, g, PG.booth[0] * 32, PG.booth[1] * 32, 5, 2.5, 5, C.black, 'paint', env, PG.booth[2]);
       const wq = faceQuad(bt, 0, 0.15, 0.85, 9.5, 12); if (night) B.glow(ctx, wq, GLOWS[0], env); else B.fillQuadShaded(ctx, wq, C.glass, { face: 'sw', material: 'glass', noAO: true }, env);
       const tq = topQuad(bt, 13); B.fillQuadShaded(ctx, [tq[3], tq[2], [tq[2][0], tq[2][1] - 3.5], [tq[3][0], tq[3][1] - 3.5]], C.gold, { face: 'sw', material: 'cloth', noAO: true }, env);   // the banner
       if (lod0) for (let k = 1; k < 6; k++) { const p = lerp(tq[3], tq[2], k / 6); B.orb(ctx, p[0], p[1] - 1.8, 0.6, 0.6, C.purple, 0, { noRim: true }); }
@@ -32216,6 +32685,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
    * `site` (0 survey, 1 footings + the lined pit, 2 walls up in scaffolding). Flood / damage / boards are dressed here (OWN_STATES).
    */
   function habitatBody(ctx, g, frame, env, layer, site) {
+    { const g3 = habScale(ctx, g, env); if (g3) { try { habitatBody(ctx, g3, frame, env, layer, site); } finally { ctx.restore(); } return flatBody(g); } }
     const H = M.HABITAT, T = !!g.frontLeft, night = g.night, v = g.variant | 0, flood = !!(v & FLOODED_BIT), dmg = !!(v & SPR.DAMAGED), board = !!(v & SPR.BOARDED);
     const FZ = H.FLOOR_Z, WZ = H.WALL_Z, WX = H.WALL_X, G0 = H.GLASS[0], G1 = H.GLASS[1], RX0 = H.FX0;
     const front = layer === 1; site = layer === 2 ? site : -1; const built = site < 0, walls = site < 0 || site === 2, lod0 = env.lod === 0, seed = g.seed | 0;
@@ -32312,6 +32782,20 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         { const op = pt(1.62, 1.0, FZ); B.tree(ctx, op[0], op[1], 'liveOak', { seed: seed + 9, stage: 0 }, env); }
         for (const ly of [0.12, 2.88]) { const p0 = pt(2.82, ly, 0); B.column(ctx, p0[0], p0[1], 30, 0.8, C.limestone, env); B.orb(ctx, p0[0], p0[1] - 30.6, 1, 1, C.gold, 0.4, { noRim: true }); B.fillQuadShaded(ctx, [[p0[0], p0[1] - 29], [p0[0] + 7, p0[1] - 28 + (frame & 1)], [p0[0] + 7, p0[1] - 20 + (frame & 1)], [p0[0], p0[1] - 21]], C.purple, { face: 'sw', material: 'cloth', noAO: true }, env); line(ctx, [p0[0] + 1, p0[1] - 25], [p0[0] + 6, p0[1] - 24.5 + (frame & 1)], 1.2, C.gold, 0.3, 0.95); }
         seg([WX - 0.14, 0.04, 0.2], [3, 0.04, 0.2], 0.9, C.gold, 0.2, 0.9); seg([WX - 0.14, 2.96, 0.2], [3, 2.96, 0.2], 0.9, C.gold, 0.2, 0.9);
+        if (g.grand) {   // movement and scale pass (S13): the larger site. A cascade pool of boulders at the back, a second basking rock, a fallen cypress to climb,
+          // and the timber viewing deck along the glass (students stand on it: agents' viewing cells), a step down to the brick at each end
+          boulder(0.36, 1.18, 8, 5, 81, true); boulder(0.52, 1.02, 5, 3, 82, false); boulder(1.2, 1.9, 9, 4.5, 83, true); boulder(1.66, 2.3, 4, 2.6, 84, false); boulder(0.86, 2.7, 5, 3, 85, true);
+          palmetto(1.7, 1.86, 7); shrub(0.3, 2.74); azalea(1.2, 0.3, 8);
+          { const a = pt(0.72, 0.64, FZ + 1), c = pt(1.3, 0.7, FZ + 5); B.stroke(ctx, [a, c], 3.4, C.bark, -0.15, 1, { cap: 'round' }); B.stroke(ctx, [[a[0], a[1] - 1], [c[0], c[1] - 1]], 1.1, C.bark, 0.4, 0.9, { cap: 'round' }); }
+          const dx0 = WX + 0.1, dx1 = 2.62, dy0 = 0.42, dy1 = 2.58, dz = 1.6;
+          B.fillQuadShaded(ctx, faceX(dx1, dy0, dy1, 0, dz), C.wood, { face: fx, material: 'wood', t: -0.25, noAO: true }, env);
+          B.fillQuadShaded(ctx, faceY(dy1, dx0, dx1, 0, dz), C.wood, { face: fy, material: 'wood', t: -0.1, noAO: true }, env);
+          const dq = rectZ(dx0, dy0, dx1, dy1, dz); B.fillQuadShaded(ctx, dq, C.wood, { face: 'top', material: 'wood', t: 0.18, noAO: true }, env);
+          if (lod0) { ctx.save(); B.poly(ctx, dq); ctx.clip(); for (let y = dy0 + 0.12; y < dy1; y += 0.12) seg([dx0, y, dz], [dx1, y, dz], 0.45, C.wood, -0.45, 0.5); ctx.restore(); }
+          for (const y of [dy0, dy1]) for (const x of [dx0 + 0.04, dx1 - 0.03]) { const p = pt(x, y, dz); B.column(ctx, p[0], p[1], 4.2, 0.5, C.wood, env); }
+          for (const y of [dy0, dy1]) seg([dx0 + 0.04, y, dz + 4], [dx1 - 0.03, y, dz + 4], 0.7, C.wood, 0.25, 0.95);
+          { const sg = pt(2.76, 1.5, 0); B.column(ctx, sg[0], sg[1], 6, 0.5, C.iron, env); B.fillQuadShaded(ctx, [[sg[0] - 3.6, sg[1] - 6], [sg[0] + 3.6, sg[1] - 6], [sg[0] + 3.6, sg[1] - 10.4], [sg[0] - 3.6, sg[1] - 10.4]], C.purple, { face: 'sw', material: 'paint', noAO: true }, env); line(ctx, [sg[0] - 2.4, sg[1] - 8.8], [sg[0] + 2.4, sg[1] - 8.8], 0.7, C.gold, 0.3, 0.95); line(ctx, [sg[0] - 2.4, sg[1] - 7.4], [sg[0] + 1.2, sg[1] - 7.4], 0.6, C.gold, 0.1, 0.9); }   // the keeper's sign: his name and his hours
+        }
       }
     }
     // ---- 5. floodwater over the floor (the old pool a deeper swirl in it), leaves adrift
@@ -32764,7 +33248,22 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     g.trim = g.paint.trim || ((isPurple(wall[0]) || isPurple(wall[1])) ? C.gold2 : C.limestone);
     g.doorBox = null; g.doorU = NaN; g.doorFace = -1; g.doorPt = null;
     g.env = env; g.variant = variant; void frame;
+    g.row0 = row0; g.seed0 = seed;   // (habScale repaints a habitat with its 3 × 3 geometry)
     return g;
+  }
+  /**
+   * movement and scale pass (S13): the Grand Habitat's larger site. The exhibit is laid out in sprites.HABITAT's 3 × 3 local units; on a larger footprint
+   * (the tier's own) the SAME painter runs with the 3 × 3 geometry under one scale about the footprint's bottom corner, so the pool, the rock, the den, the
+   * wall and the glass grow together, and Roux's route and the viewing cells scale by the same K (sprites.habitatScale). Returns the 3 × 3 geometry with
+   * the transform applied (the caller restores), or null on the ordinary site.
+   */
+  function habScale(ctx, g, env) {
+    const K = M.habitatScale(g.fw, g.fh);
+    if (!(K > 1) || g.grand) return null;
+    const g3 = geometry(g.row0 || g.row, (g.variant | SPR.COMPACT) >>> 0, 0, 0, g.seed0 | 0, null, env);
+    g3.seed = g.seed; g3.grand = K;
+    ctx.save(); ctx.translate(g.ax, g.ay + 16 - g.lift); ctx.scale(K, K); ctx.translate(-g3.ax, -(g3.ay + 16 - g3.lift));
+    return g3;
   }
   /** compose one HD building (the whole sprite) on a context sized by brush.begin */
   function composeHD(ctx, g, variant, frame, env) {
@@ -32842,10 +33341,11 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       posts = [[F.x0 + STADIUM_POST_IN, (F.y0 + F.y1) / 2], [F.x1 - STADIUM_POST_IN, (F.y0 + F.y1) / 2]];
       stands = G.stands.map((s) => ({ r: tr(s.r), inner: T ? IN[s.inner] : s.inner, deck: s.deck }));
     } else {
-      F = { x0: 0.6, y0: 0.3, x1: fw - 0.6, y1: fh - 0.3 };
-      posts = [[F.x0, fh / 2], [F.x1, fh / 2]];
-      bench = [[fw * 0.4, fh * 0.55], [fw * 0.6, fh * 0.45]];
-      if (tier >= 1) stands = [{ r: tr({ x0: fw / 2 - 0.75, x1: fw / 2 + 0.75, y0: 0.2, y1: 0.7 }), inner: T ? 'x1' : 'y1', deck: 1 }];
+      const PG = M.practiceGeom(fw, fh), fcy = (PG.y0 + PG.y1) / 2;   // movement and scale pass: the painters' own layout (the 4 × 3 field of an older save keeps its own)
+      F = { x0: PG.x0, y0: PG.y0, x1: PG.x1, y1: PG.y1 };
+      posts = [[F.x0, fcy], [F.x1, fcy]];
+      bench = PG.big ? [0.3, 0.42, 0.58, 0.7].map((u) => [fw * u, F.y1 + 0.2]) : [[fw * 0.4, fh * 0.55], [fw * 0.6, fh * 0.45]];
+      if (tier >= 1) stands = [{ r: tr({ x0: PG.stand.x0, x1: PG.stand.x1, y0: PG.stand.y0, y1: PG.stand.y1 }), inner: T ? 'x1' : 'y1', deck: 1 }];
     }
     return { T: T, long: T ? 'y' : 'x', lines: T ? 'x' : 'y', field: tr(F), posts: posts.map(tp), ends: [tp([F.x0, (F.y0 + F.y1) / 2]), tp([F.x1, (F.y0 + F.y1) / 2])], bench: bench.map(tp), stands: stands };
   };
@@ -32873,6 +33373,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       if (G.boxes) { const bd = G.boxes, cm = (bd.cIn + bd.cOut) / 2, zm = (bd.zIn + bd.zOut) / 2; B.light(ctx, { quad: quadT(g, [[bd.r.x0, cm, zm - 4], [bd.r.x1, cm, zm - 4], [bd.r.x1, cm, zm + 3], [bd.r.x0, cm, zm + 3]]), color: C.glow, a: 0.4, halo: 3 }, env); }
     },
     habitat(ctx, g, env) {   // the den's warm glow and the two pier lamps (render_fx pushes the plaza lamps through sprites.habitatPoint)
+      { const g3 = habScale(ctx, g, env); if (g3) { try { BODY_LIGHTS.habitat(ctx, g3, env); } finally { ctx.restore(); } return; } }
       const H = M.HABITAT, T = !!g.frontLeft, pt = (lx, ly, z) => (T ? fp(g, ly * 32, lx * 32, z) : fp(g, lx * 32, ly * 32, z));
       B.light(ctx, { quad: [pt(H.FX0 + 0.012, 2.17, H.FLOOR_Z), pt(H.FX0 + 0.012, 2.63, H.FLOOR_Z), pt(H.FX0 + 0.012, 2.63, 9), pt(H.FX0 + 0.012, 2.17, 9)], color: C.den, a: 0.5, halo: 4 }, env);
       for (const ly of [0.1, 2.9]) { const p = pt(2.0, ly, 12); B.light(ctx, { x: p[0], y: p[1], r: 3, color: C.glow, a: 0.6 }, env); }
@@ -32906,7 +33407,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     const row = BSU.data && BSU.data.catalog && BSU.data.catalog.tiger_habitat, v = Number.isFinite(spec.variant) ? Math.max(0, spec.variant | 0) : 0;
     if (!row || !HD_ROWS.tiger_habitat) { B.begin(ctx, 1, 1, spec); return { w: 1, h: 1, ox: 0, oy: 0 }; }
     spec.frames = 1; spec.framesPerVariant = true;
-    const g0 = M.buildingBox(row, v, 1, 0), y0 = Math.max(0, g0.ay - 56);
+    const g0 = M.buildingBox(row, v, 1, 0), y0 = Math.max(0, g0.ay - Math.ceil(56 * M.habitatScale(g0.fw, g0.fh)));
     const G = B.begin(ctx, g0.w, g0.h - y0, spec), env = Object.assign({}, G.env, { night: !!(v & SPR.NIGHT) });
     const g = geometry(row, v, 0, 0, hash(strHash(row.id), v), null, env);   // the building sprite's own seed, so the two layers match
     ctx.translate(0, -y0);
@@ -36889,6 +37390,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   const view = { vw: 1280, vh: 720, dpr: 1, x0: 0, y0: 0, x1: 63, y1: 63 };
   let shakeUntil = 0, shakePx = 0, hitStopUntilMs = 0;
   const flashes = [];
+  let siteSpec = null;   // movement and scale pass: M.siteOutline
   let ghostSpec = null, overlayFadeStart = 0;
   const passes = [];                                 // {name, fn, order, builtin}
   const passMs = Object.create(null);
@@ -36963,7 +37465,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     hdMaster = !hdOn ? (atlasZoom >= 2 ? 2 : 1) : ((atlasZoom >= 2 || zoomNow * dpr >= at) ? 2 : 1);
     hdChunkWant = (hdOn && hdMaster === 2 && !hdFallbackChunks && !sp.hdFallback) ? 2 : 1;
     if (hdChunkWant !== hrWant || hdMaster !== hrMaster || zoomNow !== hrZoom || dpr !== hrDpr) { hrWant = hdChunkWant; hrMaster = hdMaster; hrZoom = zoomNow; hrDpr = dpr; capEpoch++; visEpoch++; }   // H7c: the HD target, the zoom or the dpr moved (this runs every frame: only a change counts): a chunk that did not fit may now
-    hdMasterHalf = hdOn ? M.hdMasterOf(zoomNow * FB_SCALE, dpr) : 1;   // H4: the football layer draws its sprites at half the zoom (FB_SCALE), so its HD families are fetched at the master that lands 1:1 at THAT scale (zoom 2 / dpr 1 → master 1 crisp; zoom 2 / dpr 2 → master 2)
+    hdMasterHalf = hdOn ? M.hdMasterOf(zoomNow * FB_SCALE, dpr) : 1;   // H4: the football layer's HD families are fetched at the master that lands 1:1 at ITS scale (FB_SCALE; 1 since the movement and scale pass, so this is the camera's own master)
   }
   M.hdMasterOf = function (z, d) { const az = masterOf(z); return (az >= 2 || fin(z, 1) * fin(d, 1) >= ((S() && S().hdCaps) ? S().hdCaps().masterAt : 1.5)) ? 2 : 1; };
   /** clamp x,y into the world extents ± cameraMargin/zoom; repairs non-finite numbers */
@@ -37034,7 +37536,17 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     const phase = fin(ci.phase, SKY.DAY);
     const eff = fin(ci.effective, 1);
     if ((phase === SKY.DUSK || phase === SKY.NIGHT) && eff > 0 && !b.blackout && !ci.blackout && built >= 1 && !b.ruin) v |= SPR.NIGHT;
-    v |= (clamp(fin(b.tier, 0) | 0, 0, 3) << SPR.TIER_SHIFT);
+    // movement and scale pass: a tier with its own, larger footprint is drawn at that tier from the day the work starts (b.data.growTier, in scaffolding);
+    // a building standing on less ground than its row or tier has now (an older save) is drawn at the size it has (SPR.COMPACT)
+    const gt = (b.data && b.data.growTier > fin(b.tier, 0)) ? b.data.growTier | 0 : 0;
+    if (gt && !(v & SPR.RUIN)) v |= SPR.SCAFFOLD;
+    v |= (clamp(Math.max(fin(b.tier, 0) | 0, gt), 0, 3) << SPR.TIER_SHIFT);
+    { const row = (BSU.data && BSU.data.catalog) ? BSU.data.catalog[b.type] : null;
+      if (row && (row.compact || (row.tiers && row.tiers.length)) && Number.isFinite(b.w) && Number.isFinite(b.h)) {
+        let fw = row.w, fh = row.h; const tn = Math.max(fin(b.tier, 0) | 0, gt);
+        for (let k = 0; k < Math.min(row.tiers.length, tn); k++) { const tk = row.tiers[k]; if (tk && tk.w > 0 && tk.h > 0) { fw = tk.w; fh = tk.h; } }
+        if (b.w * b.h < fw * fh) v |= SPR.COMPACT;
+      } }
     const bu = (b.data && Number.isFinite(b.data.boardedUntil)) ? b.data.boardedUntil : fin(b.boardedUntil, -1);
     if (bu >= 0 && bu >= fin(ci.day, 0)) v |= SPR.BOARDED;
     if (ci.frontLeft === true && SPR.FRONT_L) v |= SPR.FRONT_L;   // the door, walk and lamps face the SW edge (a path lies only there)
@@ -37043,7 +37555,13 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   /** the animation frame that goes with variantOf (scaffold stage, night window pattern, sway/topple, barrier, parking) */
   M.frameOf = function (b, v, ci) {
     ci = ci || {};
-    if (v & SPR.SCAFFOLD) return clamp(Math.floor(fin(b.built, 0) * 3), 0, 2);
+    if (v & SPR.SCAFFOLD) {
+      if (b.data && b.data.growTier > fin(b.tier, 0) && fin(b.upgradeDoneDay, -1) >= 0 && fin(b.built, 0) >= 1) {   // a tier's larger site under construction: the stage follows the days of the upgrade
+        const row = (BSU.data && BSU.data.catalog) ? BSU.data.catalog[b.type] : null, t = row && row.tiers ? row.tiers[(b.data.growTier | 0) - 1] : null, n = Math.max(1, fin(t && t.buildDays, 6));
+        return clamp(Math.floor((1 - (b.upgradeDoneDay - fin(ci.day, 0)) / n) * 3), 0, 2);
+      }
+      return clamp(Math.floor(fin(b.built, 0) * 3), 0, 2);
+    }
     if (b.type === 'water_tower') {
       if (ci.toppleIds && ci.toppleIds.indexOf(b.id) >= 0 && fin(b.hp, 1) < 1) return 3;
       if (fin(ci.wind, 0) >= 0.6) return 1 + ((frameNo >> 3) & 1);
@@ -37519,13 +38037,24 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         water[i] = fin(elev[i], 0); deck[i] = deck[j]; count++;
       }
     }
+    // movement and scale pass (S2): a road on a marsh tile stands on pilings. It is a deck like the bridge's bank tiles above (which it now includes:
+    // pile[i] = 1 for every one of them, so they are drawn as pilings too): level, at the road bridge's height over the normal stage, so a causeway
+    // meets a bridge flush and has no step of its own across the marsh's lumps; drawDeckAt gives it slim piles and a guard rail in place of piers and a truss
+    const pile = new Uint8Array(N); let ref = NaN;
+    for (let i = 0; i < N; i++) {
+      if (surf[i] !== SURF.ROAD || t.type[i] !== T.MARSH || (fl[i] & FLAG.DRAINED) || wetOf(t, i)) continue;
+      pile[i] = 1;
+      if (deck[i] === deck[i]) continue;
+      if (ref !== ref) ref = stageRefOf(state);
+      water[i] = fin(elev[i], 0); deck[i] = Math.max(ref + DECK_KIND_FT[SURF.ROAD], water[i] + 1.5); count++;
+    }
     const archFt = fin(PR.deckArchFt, 1), archMax = fin(PR.deckArchMaxSpan, 6) | 0;
     for (let p = 0; p < polys.length; p++) {
       const P = polys[p]; if (P.stub || P.closed || P.kind !== SURF.BRIDGE || P.tiles.length < 2 || P.tiles.length > archMax) continue;
       const m = P.tiles.length;
       for (let k = 0; k < m; k++) { const i = P.tiles[k]; if (deck[i] === deck[i]) deck[i] += archFt * Math.sin(Math.PI * (k + 0.5) / m); }
     }
-    return { deck: deck, water: water, count: count };
+    return { deck: deck, water: water, count: count, pile: pile };
   }
   /** a dead end beside a different walkable kind (path ↔ boardwalk ↔ bridge) runs on to the shared edge, so the two meet with no gap;
    *  P.ext[end] = {i: our tile, j: the neighbour} for the kind-change step records */
@@ -37615,7 +38144,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       }
       void m;
     }
-    return { polys: polys, buckets: buckets, steps: steps, state: state, deck: deck, water: dk.water, deckCount: dk.count, lamps: lamps, lampAt: lampAt, stageRef: stageRefOf(state) };
+    return { polys: polys, buckets: buckets, steps: steps, state: state, deck: deck, water: dk.water, pile: dk.pile, deckCount: dk.count, lamps: lamps, lampAt: lampAt, stageRef: stageRefOf(state) };
   }
   /** the normal stage at the bayou's middle: when the season moves it, the decks (and their steps) follow on the next bake */
   function stageRefOf(state) {
@@ -37756,30 +38285,46 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   }
   /** stilts (boardwalk: 2-px cypress posts every ≈ 0.25 tile on the viewer-side edge) or piers (road / bridge: 4-px concrete columns
    *  every ≈ 2 tiles under both edges) from the deck down to botEp, with a waterline mark where they enter the water */
-  function deckStilts(g, C, ch, cv, list, kind, deckEp, waterEp, botEp, wetAt) {
+  function deckStilts(g, C, ch, cv, list, kind, deckEp, waterEp, botEp, wetAt, piled) {
     tfIdent(g);
-    const pier = kind !== SURF.BOARDWALK, off = CURVE_W[kind] * 0.5 + (pier ? -0.03 : 0.03);
+    const pier = kind !== SURF.BOARDWALK && !piled, off = CURVE_W[kind] * 0.5 + (pier ? -0.03 : piled ? -0.05 : 0.03);
     for (let r = 0; r < list.length; r++) {
       const rg = list[r], P = cv.polys[rg.p]; if (P.stub || P.kind !== kind) continue;
       const pts = P.pts, np = pts.length >> 1;
       for (let k = rg.a; k <= rg.b + 1; k++) {
         const j = P.closed ? k % np : k;
-        if (pier ? (j % 16 !== 4) : (j & 1)) continue;
+        if (pier ? (j % 16 !== 4) : piled ? (j % 4 !== 2) : (j & 1)) continue;   // S2: a pile bent every half tile under a road on pilings
         const nrm = normalAt(pts, np, P.closed, j);
         for (let s = -1; s <= 1; s += 2) {
-          if (!pier && (nrm[0] + nrm[1]) * s < 0) continue;
+          if (!pier && !piled && (nrm[0] + nrm[1]) * s < 0) continue;
           const x = pts[2 * j] + nrm[0] * off * s, y = pts[2 * j + 1] + nrm[1] * off * s;
           if (!wetAt(x, y)) continue;
           const sx = Math.round((x - y) * 32 - ch.ox), top = Math.round((x + y) * 16 - deckEp - ch.oy), wl = Math.round((x + y) * 16 - waterEp - ch.oy), bot = Math.round((x + y) * 16 - botEp - ch.oy);
           if (pier) { g.fillStyle = C.pier; g.fillRect(sx - 2, top, 4, bot - top + 1); g.fillStyle = C.pierDark; g.fillRect(sx + 1, top, 1, bot - top + 1); g.fillStyle = C.waterline; g.fillRect(sx - 3, wl, 6, 1); drawCalls += 3; }
+          else if (piled) { g.fillStyle = C.pier; g.fillRect(sx - 1, top, 2, bot - top + 1); g.fillStyle = C.pierDark; g.fillRect(sx, top, 1, bot - top + 1); g.fillStyle = C.postShadow; g.fillRect(sx - 2, wl, 4, 1); drawCalls += 3; }   // a slim concrete pile, its foot in the marsh
           else { g.fillStyle = C.post; g.fillRect(sx - 1, top, 2, bot - top + 1); g.fillStyle = C.postShadow; g.fillRect(sx - 2, wl, 4, 1); drawCalls += 2; }
         }
       }
     }
   }
   /** rails along both deck edges: a low cypress rail on a boardwalk; purple truss rails with gold caps on a road bridge / Pedestrian Bridge */
-  function deckRails(g, C, ch, cv, list, kind, deckEp) {
-    const wood = kind === SURF.BOARDWALK, h = wood ? 5 : 8, off = CURVE_W[kind] * 0.5 - 0.04;
+  function deckRails(g, C, ch, cv, list, kind, deckEp, piled) {
+    const wood = kind === SURF.BOARDWALK, h = wood ? 5 : piled ? 4 : 8, off = CURVE_W[kind] * 0.5 - 0.04;
+    if (piled) {   // S2: a road on pilings carries a low steel guard rail (posts and one rail), not the bridge's purple truss
+      tfIdent(g);
+      for (let r = 0; r < list.length; r++) {
+        const rg = list[r], P = cv.polys[rg.p]; if (P.stub || P.kind !== kind) continue;
+        const pts = P.pts, np = pts.length >> 1;
+        for (let k = rg.a; k <= rg.b + 1; k++) {
+          const j = P.closed ? k % np : k; if (j & 3) continue;
+          const nrm = normalAt(pts, np, P.closed, j);
+          for (let s = -1; s <= 1; s += 2) { const x = pts[2 * j] + nrm[0] * off * s, y = pts[2 * j + 1] + nrm[1] * off * s; g.fillStyle = C.steelDark; g.fillRect(Math.round((x - y) * 32 - ch.ox), Math.round((x + y) * 16 - deckEp - ch.oy) - h, 1, h); drawCalls++; }
+        }
+      }
+      groundTransform(g, ch, deckEp + h); g.lineJoin = 'round'; g.lineCap = 'butt'; g.setLineDash(EMPTY_DASH); g.lineWidth = 0.05;
+      for (let s = -1; s <= 1; s += 2) { if (!buildPath(g, cv, list, false, kind, s * off)) continue; g.strokeStyle = s < 0 ? C.concrete : C.kerb; g.stroke(); drawCalls++; }
+      return;
+    }
     tfIdent(g);
     for (let r = 0; r < list.length; r++) {
       const rg = list[r], P = cv.polys[rg.p]; if (P.stub || P.kind !== kind) continue;
@@ -37824,10 +38369,15 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       for (let pass = 0; pass < 2; pass++) if (buildPath(g, cv, list, pass === 0, sf, 0)) { g.lineWidth = (pass ? w : STUB_W) + 0.08; g.strokeStyle = C.shadow; g.stroke(); drawCalls++; }
       g.restore();
       g.save(); clipHex(g, ch, tx, ty, deckEp, full ? bedEp : waterEp, DECK_UP, 2);
-      deckStilts(g, C, ch, cv, list, sf, deckEp, waterEp, full ? Math.min(bedEp, waterEp) : waterEp, wetAt);
+      const piled = sf === SURF.ROAD && !!(cv.pile && cv.pile[i]);   // movement and scale pass (S2): a road on pilings over the marsh
+      deckStilts(g, C, ch, cv, list, sf, deckEp, waterEp, full ? Math.min(bedEp, waterEp) : waterEp, wetAt, piled);
+      if (piled) {   // the slab's edge: a dark band 3 px under the deck, so the road reads as a deck on piles and not as paint on the marsh
+        groundTransform(g, ch, deckEp - 3); g.lineJoin = 'round'; g.lineCap = 'butt'; g.setLineDash(EMPTY_DASH);
+        if (buildPath(g, cv, list, false, sf, 0)) { g.lineWidth = w + 0.1; g.strokeStyle = C.pierDark; g.stroke(); drawCalls++; }
+      }
       groundTransform(g, ch, deckEp);
       for (let pass = 0; pass < 2; pass++) strokeKind(g, C, cv, list, sf, pass === 0, hash(tx, ty));
-      deckRails(g, C, ch, cv, list, sf, deckEp);
+      deckRails(g, C, ch, cv, list, sf, deckEp, piled);
       const L = cv.lampAt.get(i); if (L) deckLamp(g, C, ch, L, sf, deckEp);
       g.restore();
     }
@@ -38207,6 +38757,14 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   M.flashTiles = function (tiles, ms) { if (!Number.isFinite(ms)) { rerr('flashTiles', new Error('non-finite ms')); return; } if (!Array.isArray(tiles)) return; flashes.push({ tiles: tiles.slice(), until: nowMs() + Math.max(0, ms) }); };
   /** clear every Show-me flash */
   M.clearFlashes = function () { flashes.length = 0; };
+  /** movement and scale pass (S13, S16): the site a building would grow onto, shown on the map while its card offers the upgrade or the rebuild: `tiles` in
+   *  gold, `blocked` (what is in the way) in red, for `ms` (the card renews it at its own refresh rate; null clears it). Draws only: the camera never moves. */
+  M.siteOutline = function (tiles, blocked, ms) {
+    if (!Array.isArray(tiles) || !tiles.length) { siteSpec = null; return; }
+    const bad = Array.isArray(blocked) ? blocked.slice(0, 256) : [], isBad = new Set(bad);
+    siteSpec = { tiles: tiles.filter(function (i) { return !isBad.has(i); }).slice(0, 1024), bad: bad, until: nowMs() + Math.max(0, fin(ms, 900)) };
+  };
+  Object.defineProperty(M, 'siteSpec', { get: function () { return siteSpec && siteSpec.until > nowMs() ? siteSpec : null; }, enumerable: true, configurable: true });
   /** store the placement ghost spec (drawn in the overlays pass); null clears */
   M.ghost = function (spec) { ghostSpec = spec || null; };
   /** switch the overlay (writes state.ui.overlay; the fade is the overlays pass's) */
@@ -38663,6 +39221,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   /** advance one habitat's Roux by dt seconds; `nv` students at the glass, `ymean` their mean local Y; returns the state object */
   function hbStep(st, b, nv, ymean, dt) {
     const H = BSU.sprites.HABITAT, R = H.ROUX;
+    if (typeof BSU.sprites.habitatScale === 'function') dt /= BSU.sprites.habitatScale(b.w, b.h);   // movement and scale pass: local units are larger on the Grand Habitat's site, his stride is not
     if (st.glassHold > 0) st.glassHold -= dt;
     if (st.mode === 'WALK') {
       const dx = st.tx - st.x, dy = st.ty - st.y, d = Math.sqrt(dx * dx + dy * dy), inWater = BSU.sprites.habitatPool(st.x, st.y) > 0.04, sp = (inWater ? HB_SWIM_SPEED : HB_SPEED) * dt;
@@ -38709,22 +39268,25 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     for (let q = 0; q < hbDraw.length; q += 3) {
       const b = hbDraw[q], v = hbDraw[q + 1] | 0, fl = (v & SPR.FRONT_L) !== 0;
       const ax = clamp((b.tx | 0) + (b.w | 0) - 1, 0, W - 1), ay = clamp((b.ty | 0) + (b.h | 0) - 1, 0, HGT - 1), el = fin(state.tiles.elev[ay * W + ax], 0);
-      if (H && typeof sp.rouxFrame === 'function' && typeof sp.habitatWorld === 'function' && !loose && !b.flooded) {
+      const K = typeof sp.habitatScale === 'function' ? sp.habitatScale(b.w, b.h) : 1;   // movement and scale pass (S13): local exhibit units × K = tiles (5 / 3 on the Grand Habitat's site)
+      const growing = !!(b.data && b.data.growTier > fin(b.tier, 0));   // the larger exhibit is a building site: Roux is boarded elsewhere, and there is no glass yet
+      if (H && typeof sp.rouxFrame === 'function' && typeof sp.habitatWorld === 'function' && !loose && !b.flooded && !growing) {
         let st = hbRoux.get(b.id);
         if (!st) { st = { x: H.NAP[0], y: H.NAP[1], tx: H.NAP[0], ty: H.NAP[1], mode: 'LIE', goal: '', t: 6 + (hash((b.id | 0) + 1, 3) % 100) / 10, n: hash((b.id | 0) + 1, 71) % 1000, fx: 1, fy: 0.3, glass: false, glassHold: 0, swimTo: null, via: null }; hbRoux.set(b.id, st); }
         // students standing at the glass (world → local: the same transpose the painter uses)
         let nv = 0, ym = 0;
-        if (AG && typeof AG.habitatViewers === 'function') { const vw = AG.habitatViewers(state, b.id); if (vw && vw.n > 0) for (let k = 0; k < vw.n; k++) { const lx = fl ? vw.y[k] - b.ty : vw.x[k] - b.tx, ly = fl ? vw.x[k] - b.tx : vw.y[k] - b.ty; if (lx < 3.0 && lx >= 2.0) { nv++; ym += ly; } } }
+        if (AG && typeof AG.habitatViewers === 'function') { const vw = AG.habitatViewers(state, b.id); if (vw && vw.n > 0) for (let k = 0; k < vw.n; k++) { const lx = (fl ? vw.y[k] - b.ty : vw.x[k] - b.tx) / K, ly = (fl ? vw.x[k] - b.tx : vw.y[k] - b.ty) / K; if (lx < 3.0 && lx >= 2.0) { nv++; ym += ly; } } }
         hbStep(st, b, nv, nv ? ym / nv : 1.5, dt);
-        const w = sp.habitatWorld(b.tx, b.ty, fl, st.x, st.y), fw = fl ? [st.fy, st.fx] : [st.fx, st.fy];
+        const w = sp.habitatWorld(b.tx, b.ty, fl, st.x * K, st.y * K), fw = fl ? [st.fy, st.fx] : [st.fx, st.fy];
         const pf = (st.mode === 'WALK') ? 'PACE' : (st.mode === 'LIE' ? 'LIE' : ((st.mode === 'YAWN' || (st.glass && ((frameNo + (hash(b.id | 0, 13) % 400)) % 420) < 90)) ? 'YAWN' : 'IDLE'));   // at the glass he greets the crowd with a yawn every seven seconds
         const r = { tx: w[0], ty: w[1], px: w[0] - fw[0] * 0.06, py: w[1] - fw[1] * 0.06, dir: 1, state: pf };
         const swimming = typeof sp.habitatPool === 'function' && sp.habitatPool(st.x, st.y) > 0.04;
-        if (swimming) { const rp = push('ripple', ax, ay, el - 0.5, 2.5, drawRipple); rp.d = hash(b.id | 0, 5) & 31; const sx0 = rp.ax, sy0 = rp.ay; rp.ax = w[0] - 0.5; rp.ay = w[1] - 0.5; moverScreen(rp); rp.ax = sx0; rp.ay = sy0; }
+        if (swimming) { const rp = push('ripple', ax, ay, el - 0.5 * K, 2.5, drawRipple); rp.d = hash(b.id | 0, 5) & 31; const sx0 = rp.ax, sy0 = rp.ay; rp.ax = w[0] - 0.5; rp.ay = w[1] - 0.5; moverScreen(rp); rp.ax = sx0; rp.ay = sy0; }
         const e = push('roux', ax, ay, el, 3, swimming ? drawRouxSwim : drawSprite);   // the floor lies 3 px (half a foot) below the plaza
         e.ref = getRefE('roux', 0, sp.rouxFrame(r, frameNo)); e.id = 'roux'; e.variant = 0;
-        const sax = e.ax, say = e.ay, sel = e.elev; e.ax = w[0] - 0.5; e.ay = w[1] - 0.5; e.elev = el - 0.5; moverScreen(e); e.ax = sax; e.ay = say; e.elev = sel;
+        const sax = e.ax, say = e.ay, sel = e.elev; e.ax = w[0] - 0.5; e.ay = w[1] - 0.5; e.elev = el - 0.5 * K; moverScreen(e); e.ax = sax; e.ay = say; e.elev = sel;
       }
+      if (growing) continue;
       const o = push('habfront', ax, ay, el, 4, drawSprite);   // the foreground (near wall, viewing wall, glass) over Roux
       o.ref = getRef('habfront', v, 0); o.id = 'habfront'; o.variant = v; tileScreen(o);
     }
@@ -39030,11 +39592,22 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   // (depth inside the footprint) so it sorts right after the bowl and never under the turf.
   // Nothing is drawn or allocated without a live game or an idle drill.
   // ---------------------------------------------------------------------------
-  // Field entities are drawn from the 1x atlas at HALF the camera zoom (18x24 px at 2x): the field is only
-  // ~4 tiles long for 120 yd, so a full-size figure would be 8 yd wide and the formation a blob. No fractional
-  // zoom exists, and at 1x even half-size players are an ant farm, so every venue is framed at 2x (the whole
-  // Stadium bowl fits 1280x800 at 2x). M.fbEnabled = false hides the layer and freezes its camera (perf A/B).
-  const FB_YD_U = 120, FB_YD_V = 53.3, FB_ZOOM = { practice_field: 2, stadium: 2 }, FB_SCALE = 0.5;
+  // Every venue is framed at 2x (the whole Stadium bowl fits 1280x800 at 2x). M.fbEnabled = false hides the layer and freezes its camera (perf A/B).
+  // movement and scale pass (S16): FB_SCALE is 1. A player, an official, a cheerleader, a band member and a fan in the stands are drawn at the size of a
+  // walking student at every zoom (they were half that). The field is still only a few tiles long, so the FORMATION is spread for the eye instead (fbSpread):
+  // positions fan out across the width and step back from the line of scrimmage, in a smooth map that keeps every player's order and every sideline.
+  const FB_YD_U = 120, FB_YD_V = 53.3, FB_ZOOM = { practice_field: 2, stadium: 2 }, FB_SCALE = 1;
+  const FB_SPREAD = { half: 25, kv: 3.2, back: 5, soft: 1.2 };   // across: ±half yd reach, ×kv at the middle; along: `back` yd more off the line, eased over `soft` yd
+  const FB_TANH_KV = Math.tanh(FB_SPREAD.kv);
+  /** field yards (u along, y across from the middle) → where the figure is drawn, into fbSp; `los` = the line the teams face each other over */
+  const fbSp = { u: 0, y: 0 };
+  function fbSpread(u, y, los) {
+    const d = u - los;
+    fbSp.u = clamp(los + d + FB_SPREAD.back * Math.tanh(d / FB_SPREAD.soft), -9.5, 109.5);
+    fbSp.y = FB_SPREAD.half * Math.tanh(FB_SPREAD.kv * y / FB_SPREAD.half) / FB_TANH_KV;
+    return fbSp;
+  }
+  M.fbSpread = function (u, y, los) { const r = fbSpread(fin(u, 0), fin(y, 0), fin(los, 50)); return { u: r.u, y: r.y }; };
   M.fbEnabled = true;
   const FB = {                                   // render-local football state (never saved)
     live: null, drill: null, venue: null, game: null, tickSeen: -1, n: 0, playT0: -2, huddleAt: -1,
@@ -39051,7 +39624,10 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     // campus life pass (N8): the quad is in FIELD space (X along the field's length). A rotated venue (its footprint longer in Y: T) is the same field
     // transposed: fieldToTile and fbScreen swap X and Y, as the painters mirror the sprite. The yard lines, the players and the crowd follow the rotation
     const T = fin(b.h, 1) > fin(b.w, 1), fw = Math.max(1, fin(T ? b.h : b.w, 1)), fh = Math.max(1, fin(T ? b.w : b.h, 1));
-    if (b.type === 'practice_field') return { x0: 0.6, y0: 0.3, x1: fw - 0.6, y1: fh - 0.3, fw: fw, fh: fh, T: T };
+    if (b.type === 'practice_field') {   // movement and scale pass: the painters' own layout (sprites.practiceGeom: the 4 × 3 field of an older save keeps its rect)
+      const sp = mod('sprites'), PG = sp && typeof sp.practiceGeom === 'function' ? sp.practiceGeom(fw, fh) : { x0: 0.6, y0: 0.3, x1: fw - 0.6, y1: fh - 0.3, rows: null };
+      return { x0: PG.x0, y0: PG.y0, x1: PG.x1, y1: PG.y1, fw: fw, fh: fh, T: T, rows: PG.rows, big: !!PG.big };
+    }
     if (b.type === 'stadium') return { x0: 1, y0: 1, x1: fw - 1, y1: fh - 1, fw: fw, fh: fh, T: T };
     return null;
   };
@@ -39083,7 +39659,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     return pick;
   };
   /** test/debug view of the football layer: what the last frame drew */
-  M.fbInfo = function () { return { drawn: FB.drawn, players: FB.players, fans: FB.fans, active: !!FB.live, drill: !!FB.drill, venue: FB.venue ? FB.venue.id : -1, minX: FB.minX, maxX: FB.maxX, minY: FB.minY, maxY: FB.maxY, camera: FB.cam.active, crowdUp: FB.crowdUp, letterbox: FB.lb, cut: FB.cut, camU: FB.camU, camV: FB.camV, wide: FB.cam.wide, zoom: zoomNow }; };
+  M.fbInfo = function () { return { drawn: FB.drawn, players: FB.players, fans: FB.fans, active: !!FB.live, drill: !!FB.drill, venue: FB.venue ? FB.venue.id : -1, minX: FB.minX, maxX: FB.maxX, minY: FB.minY, maxY: FB.maxY, camera: FB.cam.active, crowdUp: FB.crowdUp, letterbox: FB.lb, cut: FB.cut, camU: FB.camU, camV: FB.camV, wide: FB.cam.wide, zoom: zoomNow, scale: FB_SCALE }; };   // (scale: what the people of the football layer are drawn at against a walking student: 1 since the movement and scale pass)
   /** game events forwarded by render_fx (score / play / kickoff / halftime / final) → crowd reactions */
   M.fbNotify = function (kind, p) {
     p = p || {};
@@ -39201,7 +39777,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     }
     g.restore();
   }
-  function drawFbBall(e, g) { if (!e.ref) return; blit(g, e.ref, e.sx, e.sy, zoomNow * 0.65 / (e.ref.zoom || 1)); }
+  function drawFbBall(e, g) { if (!e.ref) return; blit(g, e.ref, e.sx, e.sy, zoomNow / (e.ref.zoom || 1)); }
   // -- the crowd: the shader backdrop (render_fx's R.crowd) under fan sprites on the visible stand treads --
   const FB_ROWS1 = [[0, 0.8875, 3], [2, 0.4375, 8.5]];                                  // tier I far bleachers: [tread, Y, lift]
   /** stadium scale pass: the painted structure of a stadium (sprites_buildings.stadiumGeom): stands, fan rows, shader clip, rims, masts; null before the painter loads */
@@ -39221,12 +39797,13 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     const z = zoomNow;
     // 1. the shader (render_fx) on the bowl rect (stadium) or the bleachers decal (Bayou Field)
     if (typeof M.crowd === 'function') {
-      let rect = null;
+      let rect = null, pgClip = false;
       if (b.type === 'stadium') {
         const cat = (BSU.data && BSU.data.catalog) || {}; let box = null;
         try { box = typeof sp.buildingBox === 'function' ? sp.buildingBox(cat[b.type], (clamp(b.tier | 0, 0, 3) << SPR.TIER_SHIFT) >>> 0, z, b.rot) : null; } catch (err) { box = null; }
         const br = box && box.bowlRect; if (br) { const bs = z / (box.zoom || 1); rect = { x: e.sx + br.x * bs, y: e.sy + br.y * bs, w: br.w * bs, h: br.h * bs }; }
-      } else { fbScreen(G, G.q.fw / 2, 0.45, 0); rect = { x: fbScr.x - 24 * z, y: fbScr.y - 10 * z, w: 48 * z, h: 9 * z }; }
+      } else if (G.q.big) { fbScreen(G, G.q.fw / 2, 0.45, 8); rect = { x: fbScr.x - 54 * z, y: fbScr.y - 30 * z, w: 108 * z, h: 60 * z }; pgClip = true; }
+      else { fbScreen(G, G.q.fw / 2, 0.45, 0); rect = { x: fbScr.x - 24 * z, y: fbScr.y - 10 * z, w: 48 * z, h: 9 * z }; }
       if (rect) {
         g.save(); let full = false;
         const SG = b.type === 'stadium' ? fbStadiumGeom(b) : null;
@@ -39234,6 +39811,9 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
           g.beginPath(); let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
           for (let s = 0; s < SG.clip.length; s++) { const pts = SG.clip[s]; for (let k = 0; k < 4; k++) { fbScreen(G, pts[k][0], pts[k][1], pts[k][2]); if (k === 0) g.moveTo(fbScr.x, fbScr.y); else g.lineTo(fbScr.x, fbScr.y); if (fbScr.x < bx0) bx0 = fbScr.x; if (fbScr.x > bx1) bx1 = fbScr.x; if (fbScr.y < by0) by0 = fbScr.y; if (fbScr.y > by1) by1 = fbScr.y; } g.closePath(); }
           g.clip(); if (bx1 > bx0 && by1 > by0) { rect = { x: bx0, y: by0, w: bx1 - bx0, h: by1 - by0 }; full = true; }   // the sheet covers the box round every painted stand
+        } else if (pgClip && G.q.rows) {   // the full-size Bayou Field: the shader only on the stand's treads (the lifted quad from its front row to its back row)
+          const R = G.q.rows, f0 = R[R.length - 1], b0 = R[0], pts = [[b0[0], b0[2] - 0.1, b0[3] + 3], [b0[1], b0[2] - 0.1, b0[3] + 3], [f0[1], f0[2] + 0.1, f0[3]], [f0[0], f0[2] + 0.1, f0[3]]];
+          g.beginPath(); for (let k = 0; k < 4; k++) { fbScreen(G, pts[k][0], pts[k][1], pts[k][2]); if (k === 0) g.moveTo(fbScr.x, fbScr.y); else g.lineTo(fbScr.x, fbScr.y); } g.closePath(); g.clip();
         } else if (b.type === 'stadium') {   // the bowl ellipse covers the turf: keep the shader off the field quad
           g.beginPath(); g.rect(0, 0, vw, vh);
           const Q = G.q, pts = [[Q.x0, Q.y0], [Q.x1, Q.y0], [Q.x1, Q.y1], [Q.x0, Q.y1]];
@@ -39247,7 +39827,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     FB.crowdFrame = frameNo; M.fbCrowdFrame = frameNo;
     // 2. fans on the treads (1× cells: half size at 1×, full at 2×; none at 0.5×)
     if (z < 1 || typeof sp.fbFrame !== 'function') return;
-    const zs = z * FB_SCALE, step = 0.22;
+    const zs = z * FB_SCALE, step = 0.4;   // S16: full-size fans, 0.4 tiles of bench each (they were half-size at 0.22)
     const sweep = frameNo - FB.waveAt < 150 ? (frameNo - FB.waveAt) / 150 : -1;
     const cheer = frameNo - FB.scoreAt < 90, up = FB.crowdUp > 0, opp = e.d | 0;
     let seat = 0;
@@ -39280,7 +39860,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         for (let r = SR.far.length - 1; r >= 0; r--) { const w = SR.far[r]; row(r, SR.farX[0], w[1], fw - SR.farX[0], w[1], w[2], 1, 0, 0.6); }
         if (SR.end) for (let r = SR.end.length - 1; r >= 0; r--) { const w = SR.end[r]; row(10 + r, w[1], fh - 1, w[1], 1, w[2], 0, 0.75, 1); }
       }
-    } else row(0, fw / 2 - 0.72, 0.45, fw / 2 + 0.72, 0.45, 6, 1, 0, 1);
+    } else if (G.q.rows) { for (let r = 0; r < G.q.rows.length; r++) { const w = G.q.rows[r]; row(r, w[0], w[2], w[1], w[2], w[3], 1, 0, 1); } }   // sprites.practiceGeom: back to front
+    else row(0, fw / 2 - 0.72, 0.45, fw / 2 + 0.72, 0.45, 6, 1, 0, 1);
   }
   // -- players, ball, officials, sideline ------------------------------------------------------
   const FB_RUNNING = { carry: 1, block: 1, route: 1, cover: 1, rush: 1, pursue: 1, return: 1, dropback: 1 };
@@ -39328,6 +39909,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     const fdir = G.T ? function (a, c) { return sp.fbDir(c, a); } : function (a, c) { return sp.fbDir(a, c); };   // campus life pass (N8): a field-space heading → the sprite's facing (transposed on a rotated field)
     const faceLos = function (own) { return fdir((own ? dir : -dir) * G.kx, 0); };
     let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    const spreadLos = a ? fin(a.los, fin(lv.spot, 50)) : (lv ? fin(lv.spot, 50) : fin(dr.los, 50));
     for (let i = 0; i < n; i++) {
       const p = P[i];
       if (ph === 'halftime') break;
@@ -39362,9 +39944,10 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       const look = (p.team | 0) === 0 ? homeLook : awayLook;
       const variant = sp.fbVariant(look, p.pos, 0, carry ? 1 : 0);
       const id = 'fbplayer:' + pose;
-      const e = fbPush(G, 'fbplayer', id, variant, sp.fbFrame(id, face, f), x, FB_YD_V / 2 + y, 0, drawFbPlayer);
+      const sx = fbSpread(x, y, spreadLos);   // S16: full-size figures, the formation spread for the eye
+      const e = fbPush(G, 'fbplayer', id, variant, sp.fbFrame(id, face, f), sx.u, FB_YD_V / 2 + sx.y, 0, drawFbPlayer);
       e.a = i; FB.players++;
-      const X = G.q.x0 + (x + 10) * G.kx, Y = G.q.y0 + (FB_YD_V / 2 + y) * G.ky;
+      const X = G.q.x0 + (sx.u + 10) * G.kx, Y = G.q.y0 + (FB_YD_V / 2 + sx.y) * G.ky;
       if (X < minX) minX = X; if (X > maxX) maxX = X; if (Y < minY) minY = Y; if (Y > maxY) maxY = Y;
     }
     if (FB.players) { FB.minX = minX; FB.maxX = maxX; FB.minY = minY; FB.maxY = maxY; }
@@ -39378,7 +39961,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         bz = 4 * H * flight * (1 - flight) + (isKick && type !== 'punt' ? 14 * flight : 0);
         spin = (frameNo >> 1) & 3; axis = dir > 0 ? 7 : 1;
       } else if (loose) spin = 2;
-      const e = fbPush(G, 'fbball', 'fbball', axis, spin, bx, FB_YD_V / 2 + by, bz, drawFbBall); e.a = bz;
+      const sb = fbSpread(bx, by, spreadLos);
+      const e = fbPush(G, 'fbball', 'fbball', axis, spin, sb.u, FB_YD_V / 2 + sb.y, bz, drawFbBall); e.a = bz;
     }
     if (!lv) return;
     // the referee trails the ball; signals a score
@@ -39397,10 +39981,10 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       FB.crewU += (losU - FB.crewU) * 0.1; FB.gainU += (gain - FB.gainU) * 0.1;
       if (Math.abs(losU - FB.crewU) > 40) FB.crewU = losU; if (Math.abs(gain - FB.gainU) > 40) FB.gainU = gain;
       fbPush(G, 'fbcrew', 'fbdown', clamp(fin(lv.down, 1) | 0, 1, 4), 0, FB.crewU, 0.7, 0, drawFbSprite);
-      fbPush(G, 'fbcrew', 'fbcrew', 3, sp.fbFrame('fbcrew', 1, 0), FB.crewU - 1.1, 0.9, 0, drawFbSprite);
+      fbPush(G, 'fbcrew', 'fbcrew', 3, sp.fbFrame('fbcrew', 1, 0), FB.crewU - 3, 0.9, 0, drawFbSprite);
       if (FB.gainU >= 0 && FB.gainU <= 100) {
         fbPush(G, 'fbcrew', 'fbstick', 0, 0, FB.gainU, 0.7, 0, drawFbSprite);
-        fbPush(G, 'fbcrew', 'fbcrew', 12, sp.fbFrame('fbcrew', 1, 0), FB.gainU + 1.1, 0.9, 0, drawFbSprite);
+        fbPush(G, 'fbcrew', 'fbcrew', 12, sp.fbFrame('fbcrew', 1, 0), FB.gainU + 3, 0.9, 0, drawFbSprite);
       }
       const le = fbPush(G, 'fbline', null, 0, 0, losU, 0, 0, drawFbLines); le.b = G; le.a = losU; le.c = gain; le.d = (gain >= 0 && gain <= 100 && fin(lv.distance, 10) < 99) ? 1 : 0;
       le.key = sortKey(G.ax, G.ay, G.el, 0.5); keys[count - 1] = le.key;   // on the turf, under everyone
@@ -39409,16 +39993,16 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     const scored = frameNo - FB.scoreAt < 90, keyed = frameNo - FB.keyAt < 40;
     for (let k = 0; k < 6; k++) {
       const f = scored ? (((frameNo >> 3) + k) & 1 ? 3 : 0) : (ph === 'halftime' ? (((frameNo >> 3) + k) & 3) : (((frameNo >> 5) + k) & 3));
-      fbPush(G, 'fbcheer', 'fbcheer', (k % 6) | (((k + 1) & 7) << 3), sp.fbFrame('fbcheer', 1, f), 22 + 5 * k, 1.4, 0, drawFbSprite);
+      fbPush(G, 'fbcheer', 'fbcheer', (k % 6) | (((k + 1) & 7) << 3), sp.fbFrame('fbcheer', 1, f), 6 + 8 * k, 1.4, 0, drawFbSprite);   // (full-size figures: 8 yd apart along the home sideline, then the staff, then Roux)
     }
-    for (let k = 0; k < 3; k++) fbPush(G, 'fbstaff', 'fbstaff', k | ((k + 2) % 6) << 2 | ((k * 3) & 7) << 5, sp.fbFrame('fbstaff', 2, keyed || scored ? ((frameNo >> 3) + k) & 1 : 0), 58 + 3 * k, 1.6, 0, drawFbSprite);
+    for (let k = 0; k < 3; k++) fbPush(G, 'fbstaff', 'fbstaff', k | ((k + 2) % 6) << 2 | ((k * 3) & 7) << 5, sp.fbFrame('fbstaff', 2, keyed || scored ? ((frameNo >> 3) + k) & 1 : 0), 58 + 8 * k, 1.6, 0, drawFbSprite);
     const rouxF = scored ? 2 : ((frameNo % 240) < 50 ? 1 : 0);
-    fbPush(G, 'fbroux', 'fbroux', 0, sp.fbFrame('fbroux', 2, rouxF), 70, 1.7, 0, drawFbSprite);
+    fbPush(G, 'fbroux', 'fbroux', 0, sp.fbFrame('fbroux', 2, rouxF), 86, 1.7, 0, drawFbSprite);
     if (ph === 'halftime') {
       for (let k = 0; k < 24; k++) {
         const th = Math.PI * 2 * k / 24 + frameNo * 0.012;
-        const u = 50 + 22 * Math.sin(th), v = FB_YD_V / 2 + 13 * Math.sin(3 * th);
-        const bd = fdir(22 * Math.cos(th) * G.kx, 39 * Math.cos(3 * th) * G.ky);
+        const u = 50 + 40 * Math.sin(th), v = FB_YD_V / 2 + 19 * Math.sin(3 * th);
+        const bd = fdir(40 * Math.cos(th) * G.kx, 57 * Math.cos(3 * th) * G.ky);
         fbPush(G, 'fbband', 'fbband', (k % 3) | (((k * 5) % 6) << 2) | ((k & 7) << 5), sp.fbFrame('fbband', bd, ((frameNo >> 3) + k) & 1), u, v, 0, drawFbSprite);
       }
     }
@@ -39725,6 +40309,11 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
           const p = M.tileToScreen((gs.sprite.tx | 0) + aw - 1, (gs.sprite.ty | 0) + ah - 1); g.globalAlpha = C.ghostSpriteAlpha; blit(g, ref, p.x, p.y, zsOf(ref));
         }
       }
+    }
+    // the site a building's card offers to grow onto (M.siteOutline)
+    if (siteSpec) {
+      if (siteSpec.until <= nowMs()) siteSpec = null;
+      else { ghostTiles(g, siteSpec.tiles, GOLD, C.ghostAlpha * 0.85, w, h); ghostTiles(g, siteSpec.bad, OV_COLORS.bad, Math.min(1, C.ghostAlpha * 1.2), w, h); }
     }
     // Show-me flashes
     if (flashes.length) {
@@ -40364,7 +40953,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     bind(state);
     tcFree(); for (let k = 0; k < NCH; k++) if (chunks[k]) dropChunk(chunks[k]); else { const o = chunkOrigin(k % CXN, (k / CXN) | 0); chunks[k] = { cx: k % CXN, cy: (k / CXN) | 0, ox: o.ox, oy: o.oy, canvas: null, ctx: null, dirty: 1, lastSeen: -1, vis: 0, master: 0, bytes: 0 }; }
     dirtyBits.fill(1); curvesDirty = true; curves = null;
-    flashes.length = 0; ghostSpec = null; gates.clear(); shakeUntil = 0; shakePx = 0; hitStopUntilMs = 0;
+    flashes.length = 0; siteSpec = null; ghostSpec = null; gates.clear(); shakeUntil = 0; shakePx = 0; hitStopUntilMs = 0;
     for (const k in M.squash) delete M.squash[k];
     perfRing.fill(0); perfI = 0; perfFilled = false; perfTripped = false;
     birdTiles = null; firstFrame = true; count = 0; list.length = 0; teeClear(); hbRoux.clear(); hbDraw.length = 0;
@@ -41523,7 +42112,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
           if (b.type === 'bell_tower' && b.built >= 1 && !b.ruin) pushLight('beacon', cx, cy - 78 * z, 2.2 + 0.4 * Math.sin(frameNo * 0.05), prestige, 0);
           else if (b.type === 'water_tower' && b.built >= 1 && !b.ruin && (((frameNo / 60) | 0) & 1) === 0) pushLight('blink', cx, cy - 64 * z, 1.5, 1, 0);
           else if (b.type === 'substation' && (v & SPR.NIGHT) && (frameNo % 180) < 6) pushLight('arc', cx, cy - 10 * z, 2.5, 1, 0);
-          else if (b.type === 'tiger_habitat' && (v & SPR.NIGHT) && b.built >= 1 && !b.ruin && !b.blackout) { const Sp = mod('sprites'), fl = (v & SPR.FRONT_L) !== 0; if (Sp && typeof Sp.habitatPoint === 'function') for (let q = 0; q < 2; q++) { const o = Sp.habitatPoint(fl, 2.9, q ? 2.8 : 0.2, 11); pushLight('lamp', e.sx + o[0] * z, e.sy + o[1] * z, 1.2, 0.95, 0); } }   // habitat pass: the plaza's two lamps
+          else if (b.type === 'tiger_habitat' && (v & SPR.NIGHT) && b.built >= 1 && !b.ruin && !b.blackout) { const Sp = mod('sprites'), fl = (v & SPR.FRONT_L) !== 0; if (Sp && typeof Sp.habitatPoint === 'function') for (let q = 0; q < 2; q++) { const o = Sp.habitatPoint(fl, 2.9, q ? 2.8 : 0.2, 11, typeof Sp.habitatScale === 'function' ? Sp.habitatScale(b.w, b.h) : 1); pushLight('lamp', e.sx + o[0] * z, e.sy + o[1] * z, 1.2, 0.95, 0); } }   // habitat pass: the plaza's two lamps
           else if (b.type === 'generator' && b.data && fin(b.data.fuelDays, 0) > 0 && b.built >= 1) pushLight('glow', cx, cy - 6 * z, 1.5 + 0.2 * Math.sin(frameNo * 0.3), 0.85, 0);
           else if ((b.type === 'dining_hall' || b.type === 'poboy') && (v & SPR.NIGHT)) pushLight('pot', e.sx + 10 * z, e.sy - 8 * z, 1.6, 0.75 + 0.25 * ((frameNo >> 2) & 1), 0);
           else if (b.type === 'stadium' && (b.tier | 0) >= 2 && b.built >= 1 && !b.ruin && !b.blackout && game && game.home) {
@@ -44096,6 +44685,13 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       const n = pl ? pl.placed : live.run.length; const per = fin(r.cost, row.cost) || row.cost; l1 = n + (n === 1 ? ' tile' : ' tiles') + ' · ' + money(pl ? pl.cost : per * n);   // the tiles that will be laid, at their own prices (bridge tiles ×4)
       if (pl && row.placeRule === PLACE.BRIDGE && pl.placed > 0) { const nb = pl.placed - fin(pl.landings, 0); l1 = 'Bridge ' + nb + (nb === 1 ? ' tile' : ' tiles') + (pl.landings ? ' + ' + pl.landings + ' path' : '') + ' · ' + money(pl.cost); }   // crossings pass: the deck and the gravel it lays on land, both priced
       if (pl && row.id === 'road_bridge' && pl.placed > 0) { const nb = fin(pl.bridge, 0), nr = pl.placed - nb; l1 = 'Road Bridge ' + nb + (nb === 1 ? ' tile' : ' tiles') + (nr > 0 ? ' + ' + nr + ' road' : '') + ' · ' + money(pl.cost); }   // water pass: the deck and the road it lays on the dry ground of the run
+      if (pl && row.placeRule === PLACE.ROAD && pl.placed > 0 && fin(pl.piled, 0) > 0) {   // movement and scale pass (S2): the split, each part at its own price: "12 tiles road $120k · 5 tiles on pilings $110k"
+        const np = fin(pl.piled, 0), nb = fin(pl.bridge, 0), nr = pl.placed - np - nb, parts = [], tl = function (k) { return k + (k === 1 ? ' tile ' : ' tiles '); };
+        if (nr > 0) parts.push(tl(nr) + 'road ' + money(pl.cost - fin(pl.pileCost, 0) - fin(pl.bridgeCost, 0)));
+        parts.push(tl(np) + 'on pilings ' + money(fin(pl.pileCost, 0)));
+        if (nb > 0) parts.push(tl(nb) + 'bridge ' + money(fin(pl.bridgeCost, 0)));
+        l1 = parts.join(' · ');
+      }
       if (cnl && cnl.tie) l1 += ' + ' + money(cnl.tie.cost) + ' outlet';   // "3 tiles · $75k + $50k outlet"
       if (xties) l1 += ' + ' + money(cross.cost) + (xties.length > 1 ? ' ties (both banks)' : ((xties[0].snap ? ' snap (' : ' tie (') + bankName(xties[0].end).toLowerCase() + ')'));   // "Bridge 3 tiles · $135k + $6k ties (both banks)"
       else if (conn) l1 += ' + ' + money(conn.cost) + (conn.snap ? ' snap' : ' tie');   // "12 tiles · $24k + $8k tie"
@@ -44104,7 +44700,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       { const ring = (pl && pl.ring) || r.ring; if (ring && ring.text) l2 = ring.text; }   // water pass: buildings' wall report ("Closes the ring: holds a 5 ft surge off 14 tiles" / "Ring open: 1 gap · …" / "Open wall: …"); the old branch read a field (`closed`) the preview never had
       if (cnl) l2 = cnl.outlet ? ('Drains ' + cnl.drains + (cnl.drains === 1 ? ' tile' : ' tiles') + ' to ' + cnl.outlet + (cnl.tie ? ' · digs on ' + cnl.tie.tiles.length + (cnl.tie.tiles.length === 1 ? ' tile' : ' tiles') + ' to reach it' : '')) : ('No outlet: this canal drains nowhere' + (heldAlt ? ' (Alt held: no outlet tie)' : ' · no water within ' + fin(cnl.reach, 6) + ' tiles of its ends'));
       const st = dragStatus(s, row, r, conn); if (st) l2 = st + (l2 ? ' · ' + l2 : '');
-      const sk = skipText(pl); if (sk) l2 = sk + (pl.cut > 0 ? ' · nothing is laid past it' : '') + (l2 ? ' · ' + l2 : '');   // roads pass: "3 marsh tiles skipped: use a Boardwalk or a bridge" first
+      const sk = skipText(pl); if (sk) l2 = sk + (pl.cut > 0 ? ' · nothing is laid past it' : '') + (l2 ? ' · ' + l2 : '');   // roads pass: the first refusal and its count first
       if (!l2 && live.run.length > 1) l2 = 'Drag back to shorten · Esc cancels'; else if (st && !sk && live.run.length > 1) l2 += ' · Drag back to shorten';
     }
     else if (g.cove) { l1 = 'Not here'; l2 = 'The cove floods every rain. Build on the ridge.'; }
@@ -44112,6 +44708,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     else if (!r.ok) { l1 = r.reason || 'Cannot build here'; l2 = r.charter ? 'State land · click to open the Land Office (O)' : (r.reason === tieReason() ? 'Hold N to see the campus network' : (ridgeText(r.ridgeFull) || sinkText(r.sink) || '')); }   // L2: the charter line
     else {
       l1 = money(r.cost); if (isRunRow(row) && !isBlockRow(row)) l1 += ' / tile';
+      if (r.piled) l1 += ' on pilings';   // S2: the Campus Road over marsh
       if (conn) l1 += ' + ' + money(conn.cost) + ' tie';   // "$600k + $8k tie"
       if (r.needsGrading) l1 += ' · Grade the site +' + money(r.gradingCost || 0); else if (r.needsPilings) l1 += ' · Pilings +' + money(r.pilingsCost || 0);
       if (call('buildings', 'clearsPlants', tool.id) === true) { const nc = fin(call('buildings', 'plantsOn', s, (r.tiles || []).concat(conn && conn.tiles ? conn.tiles : [])), 0); if (nc > 0) l1 += ' · clears ' + nc + (nc === 1 ? ' tree' : ' trees'); }   // water pass (N5): a building clears its footprint
@@ -44147,13 +44744,13 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     return 'Connected';
   }
   function runTouches(s, run) { return call('buildings', 'runTouches', s, run) === true; }
-  /** roads pass: the first refusal of a drag plan with its count — "3 marsh tiles skipped: use a Boardwalk or a bridge"; '' when nothing is skipped */
+  /** roads pass: the first refusal of a drag plan with its count ("3 tiles skipped: bridges span 3 water tiles at most…"); '' when nothing is skipped */
   function skipText(pl) {
     if (!pl || !pl.skipped || !pl.skipped.length) return '';
     let first = String(pl.skipped[0].reason || 'cannot build here'), n = 0;
     if (/^Not laid: /.test(first)) { for (let k = 0; k < pl.skipped.length; k++) if (!/^Not laid: /.test(String(pl.skipped[k].reason))) { first = String(pl.skipped[k].reason); break; } }   // crossings pass: the refused crossing's own reason, not "past it"
     for (let k = 0; k < pl.skipped.length; k++) if (pl.skipped[k].reason === first) n++;
-    const noun = /^Use a Boardwalk or a bridge/.test(first) ? 'marsh ' : first === 'Not on water' ? 'water ' : '';
+    const noun = first === 'Not on water' ? 'water ' : '';
     return n + ' ' + noun + (n === 1 ? 'tile' : 'tiles') + ' skipped: ' + first.charAt(0).toLowerCase() + first.slice(1);
   }
   // crossings pass: a crossing names both banks — "Near bank: connected · Far bank: ties in (3 tiles)" (near = where the drag started)
@@ -44489,6 +45086,12 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       if (b.ruin) body.appendChild(row('Status', 'Ruin', 'bad')); else if (b.built < 1) body.appendChild(row('Status', 'Under construction ' + Math.round(fin(b.built, 0) * 100) + '%')); else if (b.flooded) body.appendChild(row('Status', 'Flooded', 'bad')); else if (b.blackout) body.appendChild(row('Status', 'Blackout', 'bad')); else if (b.closedUntil >= 0 && b.closedUntil > dayOf(s)) body.appendChild(row('Status', 'Closed · reopens ' + BSU.formatDate(b.closedUntil)));
       const ms = ef.feeds ? call('buildings', 'menuOf', s, b.id) : null;   // P6: a kitchen feeds its menu's throughput
       if (ms && b.built >= 1 && !b.ruin) body.appendChild(menuSection(s, b, ms));   // menu layout pass: first in the body, so the summary and Edit menu never need scrolling to
+      // movement and scale pass (S6): what students do here in plain words, and who is here now (agents.visitInfo: the row's `visit`; no path, no visitors)
+      { const vi = r.kind === 'footprint' ? call('agents', 'visitInfo', s, b.id) : null;
+        if (vi && vi.text) {
+          const vl = el('div', 'insp-visit' + (vi.reachable ? '' : ' off'), vi.text); vl.id = 'insp-visit'; body.appendChild(vl);
+          if (vi.tracked) { const hr = row('Here now', vi.here + (vi.here === 1 ? ' student' : ' students') + (vi.coming ? ' · ' + vi.coming + ' on the way' : '')); hr.id = 'insp-here'; body.appendChild(hr); }
+        } }
       if (b.type === 'quad') {   // campus life pass (N26): the quad this lawn is part of, and how lawns add up
         const lg = call('buildings', 'lawnGroup', s, b.id);
         if (lg) { body.appendChild(row('Quad', lg.text)); body.appendChild(row('Happiness', '+' + lg.value + ' within ' + lg.radius + ' tiles of each lawn · adds up to +' + lg.cap + ' where lawns overlap')); inspMeta = lg.lawns > 1 ? lg.tiles + '-tile quad' : inspMeta; }
@@ -44539,9 +45142,31 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
           const ub = action('Upgrade to ' + nx.name + ' · ' + money(nx.cost), function (st) { const rr = call('buildings', 'upgrade', st, b.id); if (rr && rr.ok) lightControl(null); return rr; }, 'primary'); ub.id = 'btn-insp-upgrade';
           if (!q.ok) { ub.disabled = true; ub.setAttribute('aria-disabled', 'true'); ub.setAttribute('aria-describedby', 'insp-up-why'); }
           litClass(ub, 'insp:upgrade'); up.appendChild(ub);
-          const gain = []; if (nx.seats) gain.push(fmtInt(nx.seats) + ' seats'); if (nx.night) gain.push('night games'); if (q.gains) for (const gl of q.gains) gain.push(gl); if (nx.upkeep) gain.push(money(nx.upkeep) + '/mo upkeep'); gain.push(nx.buildDays + (nx.buildDays === 1 ? ' day' : ' days') + ' to build'); gain.push('closed while it upgrades');
+          const gain = []; if (nx.w) gain.push('a larger ' + nx.w + ' × ' + nx.h + ' site (shown on the map)'); if (nx.seats) gain.push(fmtInt(nx.seats) + ' seats'); if (nx.night) gain.push('night games'); if (q.gains) for (const gl of q.gains) gain.push(gl); if (nx.upkeep) gain.push(money(nx.upkeep) + '/mo upkeep'); gain.push(nx.buildDays + (nx.buildDays === 1 ? ' day' : ' days') + ' to build'); gain.push('closed while it upgrades');
           up.appendChild(el('div', 'up-gain', gain.join(' · ')));
           if (!q.ok) { const why = el('div', 'up-why', q.needs && q.needs.length ? 'Needs ' + q.needs.join(' · ') : (q.reason || 'Not available yet')); why.id = 'insp-up-why'; up.appendChild(why); }
+          if (q.site) {   // movement and scale pass (S13): the tier's larger site is on the map before anything is paid; what is in the way is red, with a Show me
+            const badT = (q.blockers || []).map(function (k) { return k.i; }).filter(function (i) { return i >= 0; });
+            call('render', 'siteOutline', q.site.tiles, badT, 900);
+            if (q.show) { const sb = action('Show me what is in the way', function () { call('render', 'panToTile', q.show.tx, q.show.ty); if (badT.length) call('render', 'flashTiles', badT, 6000); return null; }); sb.id = 'btn-insp-up-show'; up.appendChild(sb); }
+          }
+          acts.appendChild(up);
+        }
+      }
+      // movement and scale pass (S13, S16): a building on a smaller site than its row has now (a save from before it grew) keeps that site and is drawn at
+      // that size; the card offers a free rebuild at full size when the ground is free. Nothing else on the map is moved, deleted or overlapped.
+      if (r.kind === 'footprint' && b.built >= 1 && !b.ruin && !(b.upgradeDoneDay >= 0) && call('buildings', 'isCompact', s, b)) {
+        const gq = call('buildings', 'growQuote', s, b.id);
+        if (gq && gq.compact) {
+          const up = el('div', 'insp-up'); up.id = 'insp-grow';
+          const gb = action('Rebuild at full size · ' + gq.w + ' × ' + gq.h + ' · free', function (st) { const rr = call('buildings', 'grow', st, b.id); if (rr && rr.ok) M.notify(st, { kind: 'info', text: (b.name || r.name) + ' rebuilt at full size (' + rr.w + ' × ' + rr.h + ').', ttl: 4000 }); return rr; }); gb.id = 'btn-insp-grow';
+          if (!gq.ok) { gb.disabled = true; gb.setAttribute('aria-disabled', 'true'); gb.setAttribute('aria-describedby', 'insp-grow-why'); }
+          up.appendChild(gb);
+          up.appendChild(el('div', 'up-gain', 'Built on the older ' + b.w + ' × ' + b.h + ' site, and it stays that size until you rebuild it. The full site is shown on the map; nothing else moves.'));
+          const badG = (gq.blockers || []).map(function (k) { return k.i; }).filter(function (i) { return i >= 0; });
+          if (!gq.ok) { const why = el('div', 'up-why', gq.reason || 'Not available yet'); why.id = 'insp-grow-why'; up.appendChild(why); }
+          if (!gq.ok && gq.show) { const sb = action('Show me what is in the way', function () { call('render', 'panToTile', gq.show.tx, gq.show.ty); if (badG.length) call('render', 'flashTiles', badG, 6000); return null; }); sb.id = 'btn-insp-grow-show'; up.appendChild(sb); }
+          call('render', 'siteOutline', gq.tiles, badG, 900);
           acts.appendChild(up);
         }
       }

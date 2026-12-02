@@ -167,7 +167,10 @@ ok(/const z = \(hdOn && S\(\)\.isHD\(id\)\) \? hdMaster : \(atlasZoom >= 2 \? 2 
   // the field rectangle: stadiumGeom's field is what render.fieldQuad expects, and the HD stadium paints its first turf stripe on exactly that rect
   const SG = S.stadiumGeom(1, cat.stadium.w, cat.stadium.h), f = SG.field;
   ok(f.x0 === 1 && f.y0 === 1 && f.x1 === cat.stadium.w - 1 && f.y1 === cat.stadium.h - 1 && /x0: 1, y0: 1, x1: fw - 1, y1: fh - 1/.test(rsrc), 'stadiumGeom.field = render.fieldQuad(stadium) = (1, 1)–(fw − 1, fh − 1): unchanged');
-  ok(/x0: 0\.6, y0: 0\.3, x1: fw - 0\.6, y1: fh - 0\.3/.test(rsrc) && /x0: 0\.6, y0: 0\.3, x1: fw - 0\.6, y1: fh - 0\.3/.test(code), 'the practice field paints its boundary on render.fieldQuad(practice_field)\'s rect (0.6 / 0.3 in)');
+  // (movement and scale pass, S16: the rect is no longer written out twice; both painters and render.fieldQuad read sprites.practiceGeom. The 4 × 3 field of an older save keeps 0.6 / 0.3 in)
+  { const g43 = S.practiceGeom(4, 3), g64 = S.practiceGeom(6, 4), L43 = S.fieldLayout('practice_field', 0, 4, 3), L64 = S.fieldLayout('practice_field', 0, 6, 4);
+    const same = (a, b) => a.x0 === b.x0 && a.y0 === b.y0 && a.x1 === b.x1 && a.y1 === b.y1;
+    ok(g43.x0 === 0.6 && g43.y0 === 0.3 && g43.x1 === 4 - 0.6 && g43.y1 === 3 - 0.3 && same(L43.field, g43) && same(L64.field, g64) && g64.big && !g43.big && /sp\.practiceGeom\(fw, fh\)/.test(rsrc) && /practiceGeom\(/.test(code), 'the practice field paints its boundary on render.fieldQuad(practice_field)\'s rect: both read sprites.practiceGeom (0.6 / 0.3 in on the 4 × 3 field of an older save)'); }
   { const quads = []; const o = B.fillQuadShaded; B.fillQuadShaded = function (c, pts) { quads.push(pts.map((p) => p.slice())); return o.apply(B, arguments); }; S.unregisterPainter('building'); vm.runInContext(src, ctx, { filename: 'sprites_buildings_hd.js' }); S.clear(); S.get('stadium', (1 << TS) >>> 0, 0, 1); B.fillQuadShaded = o;
     const g = S.buildingBox(cat.stadium, 1 << TS, 1, 0), a = f.x0, c = f.x0 + (f.x1 - f.x0) / 8, want = [fpOf(g, a, f.y0), fpOf(g, c, f.y0), fpOf(g, c, f.y1), fpOf(g, a, f.y1)];
     const near = (q) => q.length === 4 && q.every((p, i) => Math.abs(p[0] - want[i][0]) < 1e-6 && Math.abs(p[1] - want[i][1]) < 1e-6);

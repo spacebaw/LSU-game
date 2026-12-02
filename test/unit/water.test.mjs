@@ -232,26 +232,27 @@ console.log('--- 3. the Road Bridge ---');
   ok(rb && rb.n === 48 && rb.kind === 'drag' && rb.placeRule === BSU.PLACE.ROAD && rb.effects.surfaceId === SURF.ROAD && rb.cost === 40000 && rb.tab === 'paths' && Object.keys(rb.unlock).length === 0, 'row 48 road_bridge: a drag row that lays the road surface, $40k a deck tile, open from the start');
   ok(paths.join(' ') === 'path road road_bridge boardwalk bridge', 'the Paths tab: Gravel Path, Campus Road, Road Bridge, Boardwalk, Pedestrian Bridge');
   ok(BSU.icons.has('road_bridge') && BSU.icons.paths('road_bridge').length >= 5 && BSU.data.requirements.row.road_bridge.icon === 'road_bridge' && !!BSU.sprites.iconPlan('road_bridge'), 'its own icon in BSU.icons, on its requirement line, and a Build-card sprite plan');
-  ok(PB.roadBridgeMaxSpan === 8 && PB.roadBridgeBankMax === 4 && PB.bridgeMaxSpan === 3 && PB.bridgeBankMax === 2, 'params: the Road Bridge spans 8 water tiles with 4 marsh tiles a bank; the Campus Road keeps 3 and 2');
+  // (movement and scale pass, S2: a marsh bank is a road on pilings at params.build.pileRoadCost, of any width; the two bank caps are gone)
+  ok(PB.roadBridgeMaxSpan === 8 && PB.bridgeMaxSpan === 3 && PB.roadBridgeBankMax === undefined && PB.bridgeBankMax === undefined && PB.pileRoadCost === 22000, 'params: the Road Bridge spans 8 water tiles, the Campus Road 3; the banks are pilings at $22k a tile (no bank cap)');
   fresh(1e7); clearVeg([60, 48, 90, 64]);
   B.placeRun(s, 'road', row(56, 81, 86), { ignoreCash: true }); B.placeRun(s, 'road', col(68, 53, 56).concat([I(67, 56)]), { ignoreCash: true, noTie: true });
   const run = row(56, 80, 69);
   const qr = B.runQuote(s, 'road', run, {});
-  ok(qr.placed === 1 && qr.skipped.filter((k) => k.reason === 'Bridges span 3 water tiles at most (this reach is 6): use the Road Bridge (up to 8)').length === 10, 'a Campus Road over the 6-tile reach is refused, and the reason names the Road Bridge');
+  ok(qr.placed === 3 && qr.piled === 2 && qr.bridge === 0 && qr.skipped.filter((k) => k.reason === 'Bridges span 3 water tiles at most (this reach is 6): use the Road Bridge (up to 8)').length === 6 && qr.skipped.filter((k) => /^Not laid: /.test(k.reason)).length === 3, 'a Campus Road over the 6-tile reach: the water is refused and the reason names the Road Bridge; the near bank is laid on pilings to the water\'s edge, nothing past it');
   const q = B.runQuote(s, 'road_bridge', run, {});
-  ok(q.refused === 0 && q.placed === 12 && q.bridge === 10 && q.cost === 10 * 40000 + 2 * 10000 && q.cross && q.cross.shores.every((sh) => sh.touch), 'the Road Bridge: 10 deck tiles at $40k + 2 tiles of road on the dry ends at $10k = $420k; both banks already touch a road');
+  ok(q.refused === 0 && q.placed === 12 && q.bridge === 6 && q.piled === 4 && q.cost === 6 * 40000 + 4 * 22000 + 2 * 10000 && q.cross && q.cross.shores.every((sh) => sh.touch), 'the Road Bridge: 6 deck tiles over the water at $40k + 4 tiles on pilings over the marsh banks at $22k + 2 tiles of road on the dry ends at $10k = $348k (it was $420k with the banks at deck price); both banks already touch a road');
   const cash0 = s.economy.cash, pr = B.placeRun(s, 'road_bridge', run, {});
-  ok(pr.ok && pr.placed === 12 && cash0 - s.economy.cash === 420000 && run.every((i) => s.tiles.surface[i] === SURF.ROAD), 'laid: twelve road-surface tiles for exactly the quote');
+  ok(pr.ok && pr.placed === 12 && cash0 - s.economy.cash === 348000 && run.every((i) => s.tiles.surface[i] === SURF.ROAD) && run.filter((i) => B.isPiledRoad(s, i)).length === 4, 'laid: twelve road-surface tiles for exactly the quote, four of them on pilings');
   const rt = BSU.agents.routeSync(s, I(68, 53), I(86, 56), 'road'), rw = BSU.agents.routeSync(s, I(68, 53), I(86, 56), 'walk');
   ok(rt && rt.length === 22 && rt.every((i) => s.tiles.surface[i] === SURF.ROAD), 'a vehicle route (the road grid: buses, the parade, game-day traffic) runs from the far road over the deck to the near one: ' + (rt && rt.length) + ' tiles');
-  ok(rw && rw.every((i) => s.tiles.surface[i] === SURF.ROAD) && row(56, 72, 77).every((i) => s.tiles.walk[i] === 1), 'walkers cross it too (deck tiles are walk class 1)');
+  ok(rw && rw.every((i) => s.tiles.surface[i] === SURF.ROAD) && row(56, 69, 80).every((i) => s.tiles.walk[i] === 1), 'walkers cross it too (deck and piling tiles are walk class 1)');
   ok(B.connectedMask(s)[I(68, 53)] === 1, 'the far road is on the campus network');
   ok(B.undo(s).ok && run.every((i) => s.tiles.surface[i] === SURF.NONE) && s.economy.cash === cash0, 'one undo takes it back');
   // no road on the far bank: the far end ties itself in, as every crossing does
   B.remove(s, { tile: I(68, 56) }, 'undo');
   const q2 = B.runQuote(s, 'road_bridge', run, {});
   ok(q2.cross && q2.cross.ties.length === 1 && q2.cross.ties[0].tiles.length >= 1, 'with the far road a tile away the far bank brings its tie (' + (q2.cross && q2.cross.ties[0] && q2.cross.ties[0].tiles.map(xy).join(' ')) + ')');
-  // the rules: it must cross water; 8 water tiles; 4 marsh tiles a bank
+  // the rules: it must cross water; 8 water tiles; marsh banks of any width go on pilings
   ok(B.canPlace(s, 'road_bridge', 84, 58, {}).reason === 'Bridges go over water' && B.runQuote(s, 'road_bridge', row(58, 82, 86), {}).placed === 0, 'on dry ground alone it lays nothing: "Bridges go over water"');
   const wide = (n) => { const t = s.tiles; for (let x = 30; x <= 60; x++) { const i = I(x, 20); t.owner[i] = -1; t.surface[i] = 0; t.flags[i] &= ~(FLAG.BAYOU | FLAG.OPEN_WATER | FLAG.CANAL); t.elev[i] = 4; t.type[i] = T.DRY; t.depth[i] = 0; } for (let x = 45; x < 45 + n; x++) { const i = I(x, 20); t.flags[i] |= FLAG.BAYOU; t.type[i] = T.BAYOU; t.elev[i] = -2; t.depth[i] = 2; } return row(20, 44, 45 + n); };
   s.world && (s.world.charter = s.world.charter);   // (the synthetic reach lies on state land in a real game: charter checks are answered below)
@@ -261,9 +262,9 @@ console.log('--- 3. the Road Bridge ---');
   ok(q9.placed === 0 && q9.skipped[0].reason === 'A Road Bridge spans 8 water tiles at most (this reach is 9)', 'a reach of 9: refused whole, "' + q9.skipped[0].reason + '"');
   ok(B.runQuote(s, 'road', wide(3), {}).refused === 0 && B.runQuote(s, 'road', wide(3), {}).bridge === 3, 'a Campus Road dragged across 3 water tiles still bridges them');
   const banked = (m) => { const r = wide(2); for (let k = 1; k <= m; k++) { const i = I(44 - k + 1, 20); s.tiles.type[i] = T.MARSH; s.tiles.elev[i] = 0.5; } return row(20, 44 - m, 47); };
-  ok(B.runQuote(s, 'road_bridge', banked(4), {}).refused === 0, 'four marsh tiles on a bank: carried');
+  { const q4 = B.runQuote(s, 'road_bridge', banked(4), {}); ok(q4.refused === 0 && q4.piled === 4 && q4.bridge === 2, 'four marsh tiles on a bank: carried on pilings (' + q4.cost + ')'); }
   const q5 = B.runQuote(s, 'road_bridge', banked(5), {});
-  ok(q5.placed === 0 && /^Marsh bank too wide for a Road Bridge \(4 tiles at most\)/.test(q5.skipped[0].reason), 'five: "' + q5.skipped[0].reason + '"');
+  ok(q5.refused === 0 && q5.piled === 5 && q5.bridge === 2 && q5.cost === 2 * 40000 + 5 * 22000 + 2 * 10000, 'five: carried too, $' + q5.cost + ' (it was "Marsh bank too wide for a Road Bridge (4 tiles at most)")');
   BSU.land.refusal = land0; BSU.land.mask = mask0;
   // the labels, through the pointer
   fresh(1e7); clearVeg([60, 48, 90, 64]); B.placeRun(s, 'road', row(56, 81, 86), { ignoreCash: true }); view(75, 56);
@@ -273,7 +274,7 @@ console.log('--- 3. the Road Bridge ---');
   ok(/use the Road Bridge \(up to 8\)/.test(l2()), `a Campus Road dragged across: "${l2()}"`);
   U.keydown('Escape', M0);
   b = hold('road_bridge', [80, 56], [69, 56]);
-  ok(/^Road Bridge 10 tiles \+ 2 road · \$420k/.test(l1()) && /^Near bank: connected · Far bank: /.test(l2()), `the Road Bridge dragged across: "${l1()}" / "${l2()}"`);
+  ok(/^2 tiles road \$20k · 4 tiles on pilings \$88k · 6 tiles bridge \$240k/.test(l1()) && /^Near bank: connected · Far bank: /.test(l2()), `the Road Bridge dragged across: "${l1()}" / "${l2()}"`);
   release(b);
   ok(row(56, 70, 79).every((i) => s.tiles.surface[i] === SURF.ROAD) && s.ui.tool && s.ui.tool.id === 'road_bridge', 'released: the deck is laid and the run tool is still armed');
   U.selectTool(s, null);
