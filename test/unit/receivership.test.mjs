@@ -436,7 +436,7 @@ s = deficitCampus();
   ok(/#board-chip\[data-tone="danger"\]\{background:var\(--error-container\);color:var\(--on-error-container\)/.test(rules) && /#board-chip\{[^}]*background:var\(--surface\);color:var\(--warn-text\)/.test(rules), 'its tones are the error container and the warn text on the surface');
   ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(rules.replace(/#board-chip|#card-receiver|#hud/g, '')), 'tokens only: no literal colour in the new rules');
   ok(/#card-receiver \.card-actions\{position:sticky;bottom:0/.test(rules), 'Got it stays in view when a short window scrolls the dialog');
-  ok(Buffer.byteLength(css) <= 108 * 1024, 'style.css stays under its 108 KB cap (' + (Buffer.byteLength(css) / 1024).toFixed(1) + ' KB)');
+  ok(Buffer.byteLength(css) <= 116 * 1024, 'style.css stays under its 116 KB cap (' + (Buffer.byteLength(css) / 1024).toFixed(1) + ' KB)');
   ok(BSU.icons.has('hourglass') && BSU.icons.has('warning') && BSU.icons.has('pause'), 'the icons come from BSU.icons');
 }
 

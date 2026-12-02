@@ -1079,6 +1079,7 @@
   // marsh tiles per bank; it lays Campus Road on the dry ground of its run (road price) and deck over the span (its own price, the bridge
   // price), must cross water, and a Campus Road run refused for its length names it.
   const SPAN_DRY = 'Bridges start from dry ground', OVER_WATER = 'Bridges go over water';
+  const MARSH_ROAD = 'Use a Boardwalk or a bridge, or raise the ground with Fill Land';   // quick wins (S4): every wet-ground refusal ends by naming Fill Land
   function isRoadBridge(row) { return !!row && row.id === 'road_bridge'; }
   function spanMax(row) { return isRoadBridge(row) ? Math.max(1, fin(PB.roadBridgeMaxSpan, 8) | 0) : PB.bridgeMaxSpan; }
   function bankMax(row) { return isRoadBridge(row) ? Math.max(0, fin(PB.roadBridgeBankMax, 4) | 0) : Math.max(0, fin(PB.bridgeBankMax, 2) | 0); }
@@ -1091,7 +1092,7 @@
   }
   function spanBankReason(row, wide) {
     const n = bankMax(row), tiles = n + (n === 1 ? ' tile' : ' tiles');
-    if (isRoadBridge(row)) return 'Marsh bank too wide for a Road Bridge (' + tiles + ' at most): cross where the marsh is narrower, or Dredge & Fill it';
+    if (isRoadBridge(row)) return 'Marsh bank too wide for a Road Bridge (' + tiles + ' at most): cross where the marsh is narrower, or raise the ground with Fill Land';
     const rb = rbRow();
     return 'Marsh bank too wide for a bridge (' + tiles + ' at most): use a Boardwalk' + (rb && wide <= bankMax(rb) ? ', or the Road Bridge (' + bankMax(rb) + ')' : '');
   }
@@ -1107,7 +1108,7 @@
       while (a - 1 >= 0 && spanTile(state, run[a - 1])) a--;
       while (b + 1 < run.length && spanTile(state, run[b + 1])) b++;
       let w0 = -1, w1 = -1; for (let q = a; q <= b; q++) if (hasWaterFlag(state, run[q])) { if (w0 < 0) w0 = q; w1 = q; }
-      if (w0 < 0) return { ok: false, reason: 'Use a Boardwalk or a bridge' };
+      if (w0 < 0) return { ok: false, reason: MARSH_ROAD };
       const reach = w1 - w0 + 1, bkMax = bankMax(row);   // the reach: first to last water tile (a marsh island between them counts)
       if (reach > spanMax(row)) return { ok: false, reason: spanWaterReason(row, reach) };
       if (w0 - a > bkMax || b - w1 > bkMax) return { ok: false, reason: spanBankReason(row, Math.max(w0 - a, b - w1)) };
@@ -1184,7 +1185,7 @@
         if (water) { const b = bridgeSpanOk(state, i, opts.tiles, row); if (!b.ok) return b.reason; r.bridge = true; return ''; }
         if (isMarsh(state, i)) {   // roads pass: a marsh bank inside a run's bridge span is deck (bridge price); any other marsh is refused as before
           if (Array.isArray(opts.tiles) && opts.tiles.length > 1) { const b = bridgeSpanOk(state, i, opts.tiles, row); if (b.ok) { r.bridge = true; return ''; } return b.reason; }
-          return isRoadBridge(row) ? OVER_WATER : 'Use a Boardwalk or a bridge';
+          return isRoadBridge(row) ? OVER_WATER : MARSH_ROAD;
         }
         if (isRoadBridge(row) && !(Array.isArray(opts.tiles) && opts.tiles.length > 1 && opts.tiles.indexOf(i) >= 0)) return OVER_WATER;   // water pass: on dry ground the Road Bridge lays road only as part of a run that crosses water
         return '';
@@ -1247,7 +1248,7 @@
         continue;
       }
       if (!isLand(state, i)) return 'Not on water';
-      if (!marshOk && isMarsh(state, i)) return 'Use a Boardwalk or a bridge';
+      if (!marshOk && isMarsh(state, i)) return MARSH_ROAD;
     }
     if (rule === PLACE.NEAR_WATER) {
       let near = false;
@@ -1368,7 +1369,7 @@
       // 6. slope
       if (hi - lo > PB.slopeFt + 1e-6) { r.needsGrading = true; r.gradingCost = PB.gradingPerTile * tiles.length; }
       // 7. marsh → pilings
-      if (marsh && !row.allowMarsh) return fail(r, 'Too wet: drain it or add Pilings');
+      if (marsh && !row.allowMarsh) return fail(r, 'Too wet: drain it, add Pilings, or raise the ground with Fill Land');
       if (marsh || row.alwaysPilings || opts.pilings === true) r.needsPilings = true;
     } else if (isRoadBridge(row)) {
       base = r.bridge ? row.cost : fin((rowOf('road') || row).cost, row.cost);   // water pass: the deck at the Road Bridge's own price, the approach on dry ground at the Campus Road's
@@ -3708,7 +3709,7 @@
       r = M.canPlace(s, 'dorm', f.tx, f.ty + 2, { rot: 0 });
       A(!r.ok && r.reason === 'Occupied', 'overlapping founders → Occupied: ' + r.reason);
       r = M.canPlace(s, 'road', 40, 30, {});
-      A(!r.ok && r.reason === 'Use a Boardwalk or a bridge', 'road on marsh: ' + r.reason);
+      A(!r.ok && r.reason === MARSH_ROAD, 'road on marsh: ' + r.reason);
       r = M.canPlace(s, 'stadium', 38, 9, {});
       A(!r.ok && r.reason === 'Needs a Road within 4', 'stadium without road: ' + r.reason);
       r = M.canPlace(s, 'dorm', 100, 3, {});

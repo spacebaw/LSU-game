@@ -82,7 +82,7 @@
   for (const id of NEW_ROWS) NEEDS_WATER[id] = 1;
   for (const id of ['campus_store', 'arena', 'golf_course']) NEEDS_WATER[id] = 1;
   const NEW_TAB = { campus_store: 'life', bus_depot: 'life', arena: 'sports', golf_course: 'sports', recycling: 'utilities', cistern: 'utilities',
-    tiger_statue: 'grounds', locomotive: 'grounds', trainer_jet: 'grounds', parade: 'grounds',   // more buildings pass: rows 72-81
+    tiger_statue: 'grounds', locomotive: 'grounds', trainer_jet: 'grounds', parade: 'grounds', sculpt_still: 'grounds', sculpt_mudbug: 'grounds', sculpt_spire: 'grounds', sculpt_muse: 'grounds', sculpt_ribbons: 'grounds', sculpt_ring: 'grounds',   // more buildings pass: rows 72-81
     concert_hall: 'arts', theatre: 'arts', band_hall: 'arts', art_gallery: 'arts', vet_hospital: 'arts', nat_museum: 'arts', computer_lab: 'arts', ag_greenhouses: 'arts' };   // every other new college is in 'colleges'
   const PATH_ADJ_ROWS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 28, 32, 34, 39, 40, 42, 43, 45, 46].concat(NEW_ROWS.map(function (id, i) { return 49 + i; })).concat([72, 73, 74, 75, 77]);   // 72-77: the store, arena, golf course, recycling center and bus depot want a path; the cistern and the decorations do not   // 45, 46 = bunkhouse, suites (P7)
   const ESSENTIALS = { path: 1, dorm: 1, dining_hall: 1, lecture_hall: 1, poboy: 1, quad: 1, live_oak: 1 };
@@ -148,7 +148,7 @@
     tiger_habitat: 'Landmark +8, +5 happiness within 15, home win +5%; the gators give Roux a wide berth.',
     surge_barrier: 'A gate that closes the bayou when the stage passes 2 ft. Needs 2 powered Pumps.',
     marsh_restoration: 'Turns 10–40 tiles back into marsh over 30 days; up to +15 ecology.',
-    dredge_fill: 'Raises marsh to dry land in ten days at $40k a tile. Ecology pays for it.',   // L3
+    dredge_fill: 'Terraform: raise marsh into dry buildable ground in ten days at $40k a tile. Ecology pays.',   // L3
     rookery: 'Landmark +6, +2 happiness within 8, and spoonbills every dawn.',
     // colleges and venues pass
     univ_college: '300 seats and +3 happiness within 8 tiles for first-years who are still deciding.',
@@ -184,6 +184,12 @@
     tiger_statue: 'Landmark +1 and +1 happiness within 5: the selfie spot.',
     locomotive: 'A retired steam engine on a short track: landmark +1.',
     trainer_jet: 'A retired trainer jet on a pole: landmark +1.',
+    sculpt_still: 'Minimalist: one white monolith with a gold line. Landmark +1, +1 happiness within 5.',
+    sculpt_mudbug: 'Playful: a giant red crawfish in a Mardi Gras crown. Landmark +1, +2 happiness within 6.',
+    sculpt_spire: 'Gothic: a pinnacled stone spire with a gargoyle. Landmark +1, +1 happiness within 5.',
+    sculpt_muse: 'Classical: a marble figure with a lyre on a fluted pedestal. Landmark +1, +1 happiness within 5.',
+    sculpt_ribbons: 'Abstract: three interlocking steel ribbons. Landmark +1, +2 happiness within 6.',
+    sculpt_ring: 'Contemporary: a polished ring around a golden sphere. Landmark +1, +2 happiness within 6.',
     parade: 'A drill lawn you drag out as a block: +3 happiness within 8, more beside an ROTC Armory.'
   };
 
@@ -202,7 +208,8 @@
       buildDays: kind === 'footprint' ? 1 + Math.floor(w * h / 6) : (kind === 'upgrade' ? 1 : 0),
       unlock: o.unlock || {}, pip: o.pip || '', effects: E(o.effects), tiers: o.tiers || [], paint: o.paint,
       namePool: o.namePool || '', why: o.why, desc: o.desc, blurb: BLURB[id] || '',
-      programs: o.programs || [], college: o.college || '',   // colleges pass: departments listed on the cards (each adds to applications); a venue's parent college row
+      programs: o.programs || [], college: o.college || '', keywords: o.keywords || '',   // quick wins: extra search words (the old name, what a student would type)
+        // colleges pass: departments listed on the cards (each adds to applications); a venue's parent college row
       demolishable: !NOT_DEMOLISHABLE[id], shelterOwn: id === 'dorm' || id === 'res_tower' || id === 'suites'
     };
     return r;
@@ -311,10 +318,10 @@
       tiers: [
         { tier: 1, name: 'Food Court', cost: 650000, upkeep: 12000, seats: 0, landmark: 0, shelter: 0, wr: 3, night: false, unlock: { students: 1200 }, buildDays: 5,
           effects: { feeds: 2000, diningRadius: 12, happiness: { value: 4, radius: 12 } },
-          paint: { floors: 2, windows: { cols: 6, rows: 2 }, features: ['awnings', 'vents', 'hvac', 'sign:DINING', 'planters', 'gallery'] } },
+          paint: { floors: 3, windows: { cols: 6, rows: 3 }, wall: ['#F4E7CF', '#E3CFA6'], material: 'stucco', roof: 'hip', roofColor: '#B5472E', trim: '#FBF4E4', features: ['spanish', 'belltower', 'awnings', 'vents', 'hvac', 'sign:DINING', 'planters', 'gallery'] } },
         { tier: 2, name: 'Culinary Pavilion', cost: 1500000, upkeep: 22000, seats: 0, landmark: 0, shelter: 0, wr: 3, night: false, unlock: { students: 3500, prestige: 25 }, buildDays: 7,
           effects: { feeds: 3200, diningRadius: 14, happiness: { value: 5, radius: 14 } },
-          paint: { floors: 3, windows: { cols: 6, rows: 3 }, roofColor: '#7A8A9A', features: ['awnings', 'vents', 'hvac', 'sign:DINING', 'planters', 'gallery:both', 'cupola:gold'] } }],
+          paint: { floors: 4, windows: { cols: 6, rows: 4 }, wall: ['#F4E7CF', '#E3CFA6'], material: 'stucco', roof: 'hip', roofColor: '#B5472E', trim: '#FBF4E4', features: ['spanish', 'belltower', 'awnings', 'vents', 'hvac', 'sign:DINING', 'planters', 'gallery:both'] } }],
       paint: P({ floors: 1, windows: { cols: 6, rows: 1 }, decals: ['vents', 'boilpot', 'dumpster'], features: ['awnings', 'vents', 'hvac', 'sign:DINING', 'planters'] }),
       namePool: 'dining',
       why: 'Hungry students leave. Dining is the third enrollment ceiling.',
@@ -349,7 +356,7 @@
       effects: { happiness: { value: 8, radius: 12 }, feeds: 400, shelter: 2000, special: ['festivalHost', 'idleHub'] },
       tiers: [{ tier: 1, name: 'Student Union Commons', cost: 2000000, upkeep: 22000, seats: 0, landmark: 0, shelter: 3000, wr: 3, night: false, unlock: { students: 1500 }, buildDays: 7,
         effects: { happiness: { value: 11, radius: 14 }, feeds: 800, shelter: 3000, special: ['festivalHost', 'idleHub'] },
-        paint: { floors: 3, windows: { cols: 6, rows: 3 }, wall: ['#E6DCC2', '#CDBF9E'], material: 'stone', roofColor: '#47536A', features: ['gallery:both', 'mullions', 'sign:UNION', 'flagpole', 'planters', 'steps', 'cupola:gold'] } }],
+        paint: { floors: 4, windows: { cols: 6, rows: 4 }, wall: ['#F4E7CF', '#E3CFA6'], material: 'stucco', roof: 'hip', roofColor: '#B5472E', trim: '#FBF4E4', features: ['spanish', 'belltower', 'gallery:both', 'mullions', 'sign:UNION', 'flagpole', 'planters', 'steps'] } }],
       paint: P({ floors: 2, windows: { cols: 6, rows: 2 }, decals: ['arcade', 'banner', 'fountain'], accent: PURPLE, features: ['gallery:both', 'mullions', 'sign:UNION', 'flagpole', 'planters', 'steps'] }),
       namePool: 'union',
       why: 'Where the campus idles, eats, and throws the Crawfish Boil.',
@@ -515,11 +522,11 @@
       why: 'Bigger rooms, a courtyard and a parking apron. Students pay for it.',
       desc: '240 beds; quality 3; +3 happiness radius 6; 60 parking spaces count toward the lot requirement; room fee $400 a bed a semester; shelters its own residents on ≥ 5-ft ground or Pilings.' }),
     // L3 — row 47, Swamp tab right after the canal: a 1×1 drag over Marsh only, on chartered land, ≥ 3 tiles from a Preserve; each run fills over params.terrain.fill.days
-    row({ n: 47, name: 'Dredge & Fill', kind: 'drag', cost: BSU.params.terrain.fill.cost, upkeep: 0, placeRule: PLACE.FILL,
+    row({ n: 47, name: 'Fill Land', keywords: 'terraform terraforming fill raise ground raise land dredge dredge and fill dredge & fill reclaim reclamation dry land dry ground fill marsh', kind: 'drag', cost: BSU.params.terrain.fill.cost, upkeep: 0, placeRule: PLACE.FILL,
       effects: { ecologyPerTile: -1 / BSU.params.terrain.fill.ecologyPer, special: ['fill'] },
       paint: flat(['#8A7A5A', '#5E5238'], ['pipes']),
-      why: 'Spoil from the bayou raises marsh to dry land. Ecology pays.',
-      desc: 'Marsh only, on chartered land; $40k a tile, ten days to fill; −1 ecology per 4 tiles (permanent); refused within 2 tiles of a Preserve; the tile becomes Dry ground.' }),
+      why: 'Spoil from the bayou raises marsh to dry, buildable land. Ecology pays.',
+      desc: 'Terraform: turns marsh into dry, buildable ground (the old Dredge & Fill). Marsh only, on chartered land; $40k a tile, ten days to fill; −1 ecology per 4 tiles (permanent); refused within 2 tiles of a Preserve; the tile becomes Dry ground.' }),
     // water pass — row 48, Paths tab right after the Campus Road: a road run that must cross water; deck at its own price, Campus Road on the dry ground of the run
     row({ n: 48, name: 'Road Bridge', kind: 'drag', cost: 10000 * BSU.params.build.bridgeCostMult, upkeep: 100, wr: 3, placeRule: PLACE.ROAD,
       effects: { surfaceId: SURF.ROAD, noise: { value: 1, radius: 1 } },
@@ -707,7 +714,38 @@
       effects: { happiness: { value: 3, radius: 8 }, special: ['paradeArmory', 'idleSpot'] },
       paint: flat(['#7FA347', '#6E8F3C'], [], 'parade'),
       why: 'A drill lawn for the whole corps. Drag it as wide as the regiment.',
-      desc: 'Drag a block of 2 × 2 lawns: +3 happiness radius 8, +2 more within 8 of a finished ROTC Armory; students idle here; no path needed.' })
+      desc: 'Drag a block of 2 × 2 lawns: +3 happiness radius 8, +2 more within 8 of a finished ROTC Armory; students idle here; no path needed.' }),
+    // quick wins pass (S5): rows 82-87, the six sculptures (Grounds tab)
+    row({ n: 82, name: 'Still Column', cost: 55000, upkeep: 150, wr: 3, unlock: { students: 500 },
+      effects: { landmark: 1, happiness: { value: 1, radius: 5 } },
+      paint: P({ wall: ['#E4E0D8', '#CFCBC2'], roof: 'none', roofColor: '', floors: 3, windows: { cols: 0, rows: 0 }, decals: [], material: 'stone', accent: '#F5B700' }),
+      why: 'It says nothing, and everyone has an opinion about it.',
+      desc: 'Minimalist sculpture, 1 × 1: landmark +1; +1 happiness radius 5; no path needed.' }),
+    row({ n: 83, name: 'Mardi Gras Mudbug', w: 2, h: 2, cost: 140000, upkeep: 400, wr: 3, unlock: { students: 700 },
+      effects: { landmark: 1, happiness: { value: 2, radius: 6 } },
+      paint: P({ wall: ['#C8321E', '#9E2414'], roof: 'none', roofColor: '', floors: 3, windows: { cols: 0, rows: 0 }, decals: [], material: 'stone', accent: '#F5B700' }),
+      why: 'Twelve feet of crawfish in a paper crown. The freshmen climb it anyway.',
+      desc: 'Playful Louisiana sculpture, 2 × 2: landmark +1; +2 happiness radius 6; no path needed.' }),
+    row({ n: 84, name: 'Vesper Spire', cost: 85000, upkeep: 250, wr: 3, unlock: { students: 1200 },
+      effects: { landmark: 1, happiness: { value: 1, radius: 5 } },
+      paint: P({ wall: ['#7B7670', '#6A655F'], roof: 'none', roofColor: '', floors: 4, windows: { cols: 0, rows: 0 }, decals: [], material: 'stone', accent: '#F5B700' }),
+      why: 'Pointed arches, a stern gargoyle and absolutely no shortcuts to the library.',
+      desc: 'Gothic sculpture, 1 × 1: landmark +1; +1 happiness radius 5; no path needed.' }),
+    row({ n: 85, name: 'Marble Muse', cost: 120000, upkeep: 300, wr: 3, unlock: { students: 1800, prestige: 15 },
+      effects: { landmark: 1, happiness: { value: 1, radius: 5 } },
+      paint: P({ wall: ['#EDEAE2', '#D8D2C4'], roof: 'none', roofColor: '', floors: 3, windows: { cols: 0, rows: 0 }, decals: [], material: 'stone', accent: '#F5B700' }),
+      why: 'She holds a lyre and has seen every finals week since the founding.',
+      desc: 'Classical sculpture, 1 × 1: landmark +1; +1 happiness radius 5; no path needed.' }),
+    row({ n: 86, name: 'Bayou Ribbons', w: 2, h: 2, cost: 180000, upkeep: 450, wr: 3, unlock: { students: 2400 },
+      effects: { landmark: 1, happiness: { value: 2, radius: 6 } },
+      paint: P({ wall: ['#5E2CA5', '#4B2290'], roof: 'none', roofColor: '', floors: 3, windows: { cols: 0, rows: 0 }, decals: [], material: 'stone', accent: '#F5B700' }),
+      why: 'Three steel loops that look like the river on a good day.',
+      desc: 'Abstract sculpture, 2 × 2: landmark +1; +2 happiness radius 6; no path needed.' }),
+    row({ n: 87, name: 'Horizon Ring', w: 2, h: 2, cost: 240000, upkeep: 500, wr: 3, unlock: { students: 3000, prestige: 25 },
+      effects: { landmark: 1, happiness: { value: 2, radius: 6 } },
+      paint: P({ wall: ['#C9D3DC', '#7E8C98'], roof: 'none', roofColor: '', floors: 3, windows: { cols: 0, rows: 0 }, decals: [], material: 'stone', accent: '#F5B700' }),
+      why: 'A polished ring around a gold sun. Best photographed at four.',
+      desc: 'Contemporary sculpture, 2 × 2: landmark +1; +2 happiness radius 6; no path needed.' })
 
   ];
   const catalog = {};
@@ -726,7 +764,7 @@
     sports: ['practice_field', 'stadium', 'arena', 'golf_course'],
     utilities: ['substation', 'water_tower', 'generator', 'wastewater', 'cistern', 'recycling'],
     life: ['union', 'rec_center', 'health_center', 'campus_store', 'bus_depot', 'quad', 'parking'],
-    grounds: ['live_oak', 'cypress', 'azalea', 'tiger_statue', 'parade', 'locomotive', 'trainer_jet', 'bell_tower', 'tiger_habitat', 'rookery'] };   // P7: cheap → premium, then the towers and the Greek row
+    grounds: ['live_oak', 'cypress', 'azalea', 'tiger_statue', 'sculpt_still', 'sculpt_mudbug', 'parade', 'sculpt_spire', 'locomotive', 'sculpt_muse', 'trainer_jet', 'sculpt_ribbons', 'sculpt_ring', 'bell_tower', 'tiger_habitat', 'rookery'] };   // P7: cheap → premium, then the towers and the Greek row
   for (const t of TAB_NAMES) {
     const ids = catalogList.filter(r => r.tab === t[0] && r.id !== 'founders_hall').map(r => r.id);
     const order = TAB_ORDER[t[0]];
@@ -1417,7 +1455,7 @@
     ['Laissez les Bons Temps Rouler', '20,000 students, prestige 85, ecology ≥ 50', {}],
     ['Untouched', 'Reach Flagship without draining a single marsh tile', {}],
     ['Land Baron', 'Charter 5 sections at the Land Office', { prestige: 2 }],   // L2
-    ['Reclaimed', 'Fill 50 marsh tiles to dry land with Dredge & Fill', {}],   // L3
+    ['Reclaimed', 'Fill 50 marsh tiles to dry land with Fill Land', {}],   // L3
     ['Five Colleges', 'Build five colleges', { cash: 250000 }],   // colleges pass
     ['Flagship Curriculum', 'Build every college: all fifteen, plus Engineering and Coastal Studies', { prestige: 3 }]   // colleges pass
   ];
@@ -1663,7 +1701,7 @@
     water: { glyph: '💧', text: 'Needs water: a Water Tower within 12 tiles' },
     path: { glyph: '🚶', text: 'Must touch a path or road on one edge' },
     road: { glyph: '🛣', text: 'Needs a Campus Road within {n} tiles' },
-    marsh: { glyph: '🪵', text: 'On marsh it goes up on Pilings (+40% cost)' },
+    marsh: { glyph: '🪵', text: 'On marsh it goes up on Pilings (+40% cost), or raise the ground with Fill Land' },
     place: {}
   };
   requirements.place[PLACE.PATH] = { glyph: '↔', text: 'Drag a run across land' };
@@ -1724,8 +1762,8 @@
     try {
       const D = BSU.data, L = D.catalogList, C = D.catalog;
       // 1. row count and numbering
-      check(L.length === 81, 'catalogList.length === 81 (got ' + L.length + ')');   // L3: dredge_fill; water pass: road_bridge
-      check(Object.keys(C).length === 81, 'catalog has 81 keys');
+      check(L.length === 87, 'catalogList.length === 87 (got ' + L.length + ')');   // L3: dredge_fill; water pass: road_bridge
+      check(Object.keys(C).length === 87, 'catalog has 87 keys');
       for (let i = 0; i < L.length; i++) {
         check(L[i].n === i + 1, 'row ' + (i + 1) + ' has n ' + L[i].n);
         check(C[L[i].id] === L[i], 'catalog[' + L[i].id + '] is the same object as catalogList[' + i + ']');
@@ -1813,7 +1851,7 @@
         check((o.reward.grant === 50000) !== (o.reward.prestige === 2), 'objective ' + id + ' has exactly one reward');
       }
       check(D.tabs.length === 12 && D.tabs[0].id === 'essentials', '12 tabs, essentials first');
-      for (const t of D.tabs) check(t.rows.length <= (t.id === 'swamp' ? 14 : t.id === 'colleges' ? 15 : 12), 'tab ' + t.id + ' holds at most 12 cards, Swamp 14 as before, Colleges 15 (got ' + t.rows.length + ')');   // colleges pass: the Build sheet stays scannable
+      for (const t of D.tabs) check(t.rows.length <= (t.id === 'swamp' ? 14 : t.id === 'colleges' ? 15 : t.id === 'grounds' ? 16 : 12), 'tab ' + t.id + ' holds at most 12 cards, Swamp 14 as before, Colleges 15, Grounds 16 (got ' + t.rows.length + ')');   // colleges pass: the Build sheet stays scannable
       const opp = Object.keys(D.opponents);
       check(opp.length === 9 && opp.filter(k => D.opponents[k].rival).length === 1 && opp.filter(k => D.opponents[k].crosstown).length === 1, '9 opponents, one rival, one crosstown');
       check(D.tutorial.length === 7 && D.tutorial.every((t, i) => t.stage === i && t.card.split(/\s+/).filter(Boolean).length <= 12), '7 tutorial stages, cards ≤ 12 words');

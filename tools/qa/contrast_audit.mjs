@@ -36,7 +36,10 @@ const AUDIT_JS = `(function () {
   /** the effective background under an element: ancestors up to the first opaque or >= 94 % background, translucent layers composited over it; nothing opaque = the map pixel */
   function bgOf(el, cx, cy) {
     var layers = [], e = el, base = null, baseAlpha = 0;
-    while (e && e.nodeType === 1) { var cs = getComputedStyle(e); var c = parse(cs.backgroundColor); if (c && c.a > 0) { if (c.a >= 0.94) { base = c; baseAlpha = c.a; break; } layers.push(c); } e = e.parentElement; }
+    while (e && e.nodeType === 1) { var cs = getComputedStyle(e); var c = parse(cs.backgroundColor);
+      // quick wins pass: a gradient band (the coloured panel headers) is sampled at the element's own x, interpolating its two end stops across the band
+      if ((!c || c.a === 0) && /linear-gradient/.test(cs.backgroundImage || '')) { var gs = (cs.backgroundImage.match(/rgba?\\([^)]+\\)/g) || []).map(parse); if (gs.length >= 2) { var gr = e.getBoundingClientRect(), gt = gr.width > 0 ? Math.max(0, Math.min(1, (cx - gr.left) / gr.width)) : 0; var ga = gs[0], gb = gs[gs.length - 1]; c = { r: ga.r + (gb.r - ga.r) * gt, g: ga.g + (gb.g - ga.g) * gt, b: ga.b + (gb.b - ga.b) * gt, a: 1 }; } }
+      if (c && c.a > 0) { if (c.a >= 0.94) { base = c; baseAlpha = c.a; break; } layers.push(c); } e = e.parentElement; }
     var bg = base ? (baseAlpha < 1 ? over(base, mapPixel(cx, cy)) : base) : mapPixel(cx, cy);
     for (var i = layers.length - 1; i >= 0; i--) bg = over(layers[i], bg);
     return { bg: bg, opaque: !!base };
@@ -122,6 +125,14 @@ function states(g) {
     ['popover-breakdown', async () => { await E(`BSU.ui.breakdown(BSU.state, 'prestige')`); await sleep(500); }, null],
     ['menu-list', async () => { await E(`BSU.ui.openSheet(true)`); await sleep(500); }, null],
     ['menu-budget', async () => { await E(`BSU.ui.openPanel('budget')`); await sleep(500); }, null],
+    // quick wins pass: the coloured header bands (Season, Storm, Land; Budget is above, the Build sheet is 'build-expanded'), the red Alerts bell, and the menu editor's thermometer at three appeal levels
+    ['menu-season', async () => { await E(`BSU.ui.openPanel('season')`); await sleep(500); }, null],
+    ['menu-storm', async () => { await E(`BSU.ui.openPanel('storm')`); await sleep(500); }, null],
+    ['menu-land', async () => { await E(`BSU.ui.openPanel('land')`); await sleep(500); }, null],
+    ['bell-red', async () => { await E(`window.__qaMain = BSU.issues.main; BSU.issues.main = function () { var a = []; for (var i = 0; i < 6; i++) a.push({ id: 'qa' + i, kind: 'flooded', severity: 3, title: 'QA ' + i, rows: [] }); return a; }; var b = document.getElementById('alerts-badge'); if (b) delete b.dataset.k`); await sleep(900); }, async () => { await E(`BSU.issues.main = window.__qaMain; var b = document.getElementById('alerts-badge'); if (b) delete b.dataset.k`); await sleep(500); }],
+    ['menu-editor-low', async () => { await E(`var h = BSU.state.buildings.filter(function (x) { return x && x.type === 'dining_hall' && x.built >= 1; })[0]; BSU.buildings.applyMenuPreset(BSU.state, h.id, 'cheap'); BSU.ui.inspect(BSU.state, { kind: 'building', id: h.id }); BSU.ui.openMenuEditor(h.id)`); await sleep(700); }, async () => { await E(`BSU.ui.closeMenuEditor(); BSU.ui.closeInspect()`); await sleep(300); }],
+    ['menu-editor-mid', async () => { await E(`var h = BSU.state.buildings.filter(function (x) { return x && x.type === 'dining_hall' && x.built >= 1; })[0]; BSU.buildings.applyMenuPreset(BSU.state, h.id, 'classic'); BSU.ui.inspect(BSU.state, { kind: 'building', id: h.id }); BSU.ui.openMenuEditor(h.id)`); await sleep(700); }, async () => { await E(`BSU.ui.closeMenuEditor(); BSU.ui.closeInspect()`); await sleep(300); }],
+    ['menu-editor-full', async () => { await E(`var h = BSU.state.buildings.filter(function (x) { return x && x.type === 'dining_hall' && x.built >= 1; })[0]; BSU.buildings.applyMenuPreset(BSU.state, h.id, 'chef'); BSU.ui.inspect(BSU.state, { kind: 'building', id: h.id }); BSU.ui.openMenuEditor(h.id)`); await sleep(700); }, async () => { await E(`BSU.ui.closeMenuEditor(); BSU.ui.closeInspect()`); await sleep(300); }],
     ['menu-settings', async () => { await E(`BSU.ui.openPanel('settings')`); await sleep(500); }, null],
     ['menu-settings-night', async () => { await E(`(BSU.ui.setNightMode('bright'), BSU.ui.openPanel('settings'))`); await sleep(500); const sb = await g.eval(`(function () { var e = document.getElementById('btn-night-bright'); if (e && e.scrollIntoView) e.scrollIntoView({ block: 'center' }); return !!e; })()`); if (!sb) console.log('  (no Night brightness control on this build)'); await sleep(200); }, async () => { await E(`BSU.ui.setNightMode && BSU.ui.setNightMode('standard')`); }],   // campus life pass (N29): Settings → Night brightness with Bright pressed
     ['build-collapsed', async () => { await E(`window.__unl = BSU.buildings.unlocked; BSU.buildings.unlocked = function (s, id) { if (id === 'lecture_hall') return { ok: false, reason: 'Reach 400 students' }; return window.__unl.apply(this, arguments); }; BSU.ui.openPalette(true); BSU.state.ui.paletteTab = 'essentials'; BSU.ui.refreshPalette(BSU.state)`); await sleep(500); }, async () => { await E(`BSU.buildings.unlocked = window.__unl; BSU.ui.refreshPalette(BSU.state)`); }],

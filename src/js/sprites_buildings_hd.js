@@ -140,7 +140,7 @@
     campus_store: { ground: 'pave' }, arena: { ground: 'pave', columns: 6 }, golf_course: { body: 'golf' },
     recycling: { ground: 'gravel', props: [{ kind: 'dumpster', margin: [1, 0.12] }, { kind: 'dumpster', margin: [1, 0.46] }] },
     cistern: { body: 'cistern' }, bus_depot: { ground: 'pave', box: [12, 116, 12, 50], boxL: [12, 70, 12, 84], props: [{ kind: 'buses' }] },
-    tiger_statue: { body: 'statue' }, locomotive: { body: 'loco' }, trainer_jet: { body: 'jet' }, parade: { body: 'parade' }
+    tiger_statue: { body: 'statue' }, sculpt_still: { body: 'sculpt', style: 'minimal' }, sculpt_mudbug: { body: 'sculpt', style: 'mudbug' }, sculpt_spire: { body: 'sculpt', style: 'gothic' }, sculpt_muse: { body: 'sculpt', style: 'classical' }, sculpt_ribbons: { body: 'sculpt', style: 'abstract' }, sculpt_ring: { body: 'sculpt', style: 'contemporary' }, locomotive: { body: 'loco' }, trainer_jet: { body: 'jet' }, parade: { body: 'parade' }
   });
   /** per-tier overrides of a row's HD_ROWS entry (the tier's paint overrides live on the catalog row: sprites_buildings.paintRow): the Parking Lot's tiers are a garage */
   const HD_TIERS = Object.freeze({ parking: { 1: { body: 'garage', ground: 'pave' }, 2: { body: 'garage', ground: 'pave' } } });
@@ -419,7 +419,8 @@
     } else { B.roofPlane(ctx, planes[ends[0]], color, { facing: ends[0], noShadow: true }, env); }
     for (const key of along ? ['ne', 'sw'] : ['nw', 'se']) B.roofPlane(ctx, planes[key], color, { facing: key, noShadow: true }, env);
     if (kind !== 'gable') B.roofPlane(ctx, planes[ends[1]], color, { facing: ends[1], noShadow: true }, env);
-    if (tin && lod0) for (const key of (along ? ['ne', 'sw'] : ['nw', 'se'])) { const pl = planes[key]; const n = Math.max(2, Math.round(Math.hypot(pl[1][0] - pl[0][0], pl[1][1] - pl[0][1]) / 6)); for (let i = 1; i < n; i++) { const t = i / n; line(ctx, lerp(pl[0], pl[1], t), lerp(pl[3], pl[2], t), 0.7, color, 0.5, 0.35); } }
+    const clay = hasF(g, 'spanish');   // quick wins (S3): red clay barrel tiles, alternate courses light and dark
+    if ((tin || clay) && lod0) for (const key of (along ? ['ne', 'sw'] : ['nw', 'se'])) { const pl = planes[key]; const n = Math.max(2, Math.round(Math.hypot(pl[1][0] - pl[0][0], pl[1][1] - pl[0][1]) / (clay ? 3.5 : 6))); for (let i = 1; i < n; i++) { const t = i / n; line(ctx, lerp(pl[0], pl[1], t), lerp(pl[3], pl[2], t), clay ? 1 : 0.7, color, clay ? (i % 2 ? -0.55 : 0.42) : 0.5, clay ? 0.5 : 0.35); } }
     line(ctx, a, c, 2, color, 0.6, 0.9);   // ridge cap
     // the eave shadow on the walls (clipped to the faces, not the brush's unclipped multiply)
     for (const f of [0, 1]) { const fq = faceQuad(b, f, 0, 1, 0, h); B.edgeFade(ctx, fq, fq[3], fq[2], 9, C.cool, -0.6, 0.4); }
@@ -536,6 +537,22 @@
     line(ctx, cap[0], cap[1], 1, g.trim, 0.8, 0.9); line(ctx, cap[1], cap[2], 1, g.trim, 0.2, 0.9);
     if (gold) { B.orb(ctx, x, y - bh - hw * 0.35, hw * 0.9, hw * 0.55, C.gold, 0.1, { spec: 0.5 }); line(ctx, [x, y - bh - hw * 0.9], [x, y - bh - hw * 0.9 - 3], 1, C.gold, 0.5, 1); B.orb(ctx, x, y - bh - hw * 0.9 - 3.4, 0.9, 0.9, C.white, 0.5, { noRim: true }); }
     else { B.plane(ctx, [[x - hw, y - bh - 0.5], [x + hw, y - bh - 0.5], [x, y - bh - hw * 0.9]], b.roofColor, 0.3, { amp: 0.2, rim: 0.3 }); line(ctx, [x, y - bh - hw * 0.9], [x, y - bh - hw * 0.9 - 2.5], 1, C.gold, 0.3, 1); }
+  }
+  /** quick wins (S3): the Spanish-style bell tower: a stucco shaft on the ridge, an arched bell opening on each face, a red clay-tile cap with a gold finial */
+  function drawBellTower(ctx, b, night, env) {
+    if (!b.ridge) return; const g = b.g, m = lerp(b.ridge[0], b.ridge[1], 0.8), x = m[0], y = m[1] + 3, bw = 16, bh = 21, hw = bw / 2, clay = b.roofColor || '#B5472E';
+    B.fillQuadShaded(ctx, [[x - hw, y - bh], [x, y - bh + hw / 2], [x, y + hw / 2 - 1], [x - hw, y - 1]], g.wallBase, { face: 'sw', material: 'stucco', noAO: true }, env);
+    B.fillQuadShaded(ctx, [[x, y - bh + hw / 2], [x + hw, y - bh], [x + hw, y - 1], [x, y + hw / 2 - 1]], g.wallBase, { face: 'se', material: 'stucco', noAO: true }, env);
+    for (const sg of [-1, 1]) {   // the arched bell opening on the SW (-1) and SE (+1) faces
+      const cx = x + sg * hw / 2, c0 = y - 1 + hw / 4, sl = -sg * 0.5, w2 = 2.6, top = c0 - 13;
+      ctx.fillStyle = night ? css(GLOWS[1], 0.9) : tone(g.wallBase, -0.88, 1); ctx.beginPath();
+      ctx.moveTo(cx - w2, c0 - 2 + (-w2) * sl); ctx.lineTo(cx + w2, c0 - 2 + w2 * sl); ctx.lineTo(cx + w2, top + w2 * sl); ctx.ellipse(cx, top, w2, 1.7, Math.atan(sl), 0, Math.PI, true); ctx.lineTo(cx - w2, c0 - 2 - w2 * sl); ctx.closePath(); ctx.fill();
+      B.orb(ctx, cx, top + 4, 1.6, 1.6, C.gold, 0.1, { spec: 0.4, noRim: true });   // the bell
+    }
+    line(ctx, [x - hw - 0.6, y - bh + 0.6 - 0.3], [x, y - bh + hw / 2 + 0.6], 1.2, g.trim, 0.6, 0.9); line(ctx, [x, y - bh + hw / 2 + 0.6], [x + hw + 0.6, y - bh + 0.6 - 0.3], 1.2, g.trim, 0.1, 0.9);   // the string course under the cap
+    const ap = [x, y - bh - hw * 1.05];
+    flat(ctx, [[x - hw - 1.5, y - bh - 0.6], [x, y - bh + hw / 2 + 0.6 - 0.6], ap], clay, 0.15); flat(ctx, [[x, y - bh + hw / 2 - 0.6], [x + hw + 1.5, y - bh - 0.6], ap], clay, -0.35);
+    line(ctx, [ap[0], ap[1]], [ap[0], ap[1] - 3], 1, C.gold, 0.5, 1); B.orb(ctx, ap[0], ap[1] - 3.6, 0.9, 0.9, C.gold, 0.4, { noRim: true });
   }
   /** two gabled dormers on the front roof plane with a lit pane at night */
   function drawDormers(ctx, b, night, env) {
@@ -824,7 +841,7 @@
     const wide = b.floors >= 2 || g.fw + g.fh >= 5; g.doorWide = wide;
     drawDoor(ctx, b, env, { wide: wide, night: night });
     drawRoof(ctx, b, env);
-    if (hasD(g, 'arcade')) drawArcade(ctx, b, g.row.id === 'union', night, env);
+    if (hasD(g, 'arcade') || hasF(g, 'spanish')) drawArcade(ctx, b, g.row.id === 'union', night, env);   // quick wins (S3): the Spanish-style tiers always carry the front arcade
     if (hasD(g, 'dome') && b.ridge) {   // the library's gold dome on a drum at the roof centre
       const m = mid(b.ridge[0], b.ridge[1]), r = Math.max(6, Math.min(g.fw, g.fh) * 5 + 2), col = g.paint.accent || C.gold;
       B.column(ctx, m[0], m[1] + 2, 6, r * 0.8, g.wallBase, env); B.orb(ctx, m[0], m[1] - 4 - r * 0.45, r, r * 0.72, col, 0.05, { spec: 0.55 }); line(ctx, [m[0], m[1] - 4 - r * 1.15], [m[0], m[1] - 4 - r * 1.15 - 3], 1.2, col, 0.5, 1); B.orb(ctx, m[0], m[1] - 7.6 - r * 1.15, 1, 1, C.white, 0.5, { noRim: true });
@@ -837,6 +854,7 @@
     if (hasD(g, 'awning') || hasF(g, 'awnings')) drawAwnings(ctx, b, env);
     if (hasF(g, 'banner:roux')) drawRouxBanners(ctx, b, env);
     if (hasF(g, 'dormers')) drawDormers(ctx, b, night, env);
+    if (hasF(g, 'belltower')) drawBellTower(ctx, b, night, env);
     if (hasF(g, 'cupola') || hasF(g, 'cupola:gold')) drawCupola(ctx, b, hasF(g, 'cupola:gold'), night, env);
     drawRoofGear(ctx, b, env);
     if (hasF(g, 'gutters')) drawGutters(ctx, b);
@@ -1031,7 +1049,7 @@
   // rectangle, the fan rows, the shader clip, the mast heads — lands on the painted structure) and the Tiger Habitat
   // (sprites.HABITAT: the pool, the den, the glass and the plaza where Roux's route and the lights pass expect them).
   // ---------------------------------------------------------------------------
-  const OWN_GROUND = { quad: 1, parking: 1, pond: 1, rookery: 1, batpole: 1, field: 1, stadium: 1, habitat: 1, golf: 1, cistern: 1, statue: 1, loco: 1, jet: 1, parade: 1 };
+  const OWN_GROUND = { quad: 1, parking: 1, pond: 1, rookery: 1, batpole: 1, field: 1, stadium: 1, habitat: 1, golf: 1, cistern: 1, statue: 1, loco: 1, jet: 1, parade: 1, sculpt: 1 };
   const OWN_STATES = { habitat: 1, stadium: 1 };   // dresses DAMAGED / BOARDED / FLOODED itself (the pen's OWN_STATES); H7: the stadium has its own too
   const RX = 45.25, RY = 22.63;        // the screen half-axes of a 1-tile ground circle
   /** footprint TILE coordinates (the pen's fpPt): (X, Y) tiles, `up` px — the stadium / field / habitat language */
@@ -1684,6 +1702,78 @@
     if (night) B.softEllipse(ctx, x, y + 1, 12, 5, C.glow, 0.25, 0.2);
     return b;
   }
+  /** quick wins (S5): the six sculptures, one body, six styles (D.style): minimal (a white monolith with a gold inlay), abstract (three interlocking steel ribbons), gothic (a pinnacled stone spire with a lancet window and a gargoyle), contemporary (a polished ring around a gold sphere), classical (a marble figure on a fluted pedestal) and mudbug (a giant red crawfish in a Mardi Gras crown) */
+  function sculptBody(ctx, g, frame, env) {
+    const b = flatBody(g), night = g.night, st = (g.D && g.D.style) || 'minimal', big = g.fw >= 2;
+    drawApron(ctx, g, APRON.pave, env, { lifted: g.lift > 0 });
+    const X0 = g.fw * 16, Y0 = g.fh * 16, c = fp(g, X0, Y0, 0), x = c[0], y = c[1];
+    B.shadow(ctx, { x: x + 4, y: y + 1, rx: big ? 22 : 11, ry: big ? 7 : 3.4, a: 0.28 }, env);
+    if (st === 'minimal') {
+      miniBox(ctx, g, X0, Y0, 8, 6, 3, '#CFCBC2', 'stone', env, 0, { top: '#E4E0D8', topT: 0.2 });
+      miniBox(ctx, g, X0, Y0, 3.2, 2.6, 34, '#F4F1EA', 'paint', env, 3, { top: '#FFFFFF', topT: 0.3, noAO: true });
+      line(ctx, [x - 1.4, y - 6], [x - 1.4, y - 34], 1.1, C.gold2, 0.2, 1); line(ctx, [x + 1.4, y - 5.2], [x + 1.4, y - 33], 0.9, C.gold2, -0.2, 0.9);   // the gold inlay on each face
+      B.orb(ctx, x, y - 37.6, 0.9, 0.9, C.gold2, 0.4, { noRim: true });
+    } else if (st === 'abstract') {
+      miniBox(ctx, g, X0, Y0, 19, 14, 3, '#2E2B34', 'stone', env, 0, { top: '#47434F', topT: 0.15 });
+      const ring = (cx, cy, rx, ry, col, w, tilt, a0) => { const pts = []; for (let k = 0; k <= 26; k++) { const t = a0 + k / 26 * Math.PI * 1.75; pts.push([cx + Math.cos(t) * rx + Math.sin(t * 2 + tilt) * 2.4, cy + Math.sin(t) * ry]); } B.stroke(ctx, pts, w, col, 0.1, 1, { smooth: true, cap: 'round' }); B.stroke(ctx, pts, w * 0.35, col, 0.6, 0.9, { smooth: true, cap: 'round' }); };
+      ring(x - 6, y - 24, 13, 20, '#5E2CA5', 5.5, 0.3, 0.2); ring(x + 6, y - 22, 13, 19, '#F5B700', 5, 1.6, 2.1); ring(x, y - 26, 16, 12, '#E07020', 4.6, 3.1, 4.0);
+      B.orb(ctx, x + 1, y - 38, 3.6, 3.6, '#E8EDF2', 0.2, { spec: 0.6 });
+    } else if (st === 'gothic') {
+      const S = '#7B7670';
+      miniBox(ctx, g, X0, Y0, 8, 6, 5, '#6A655F', 'stone', env, 0, { top: '#8A857E', topT: 0.15 });
+      miniBox(ctx, g, X0, Y0, 5, 4, 20, S, 'stone', env, 5, { top: '#97928B', topT: 0.2 });
+      for (const sx of [-1, 1]) { B.plane(ctx, [[x + sx * 8, y + 1], [x + sx * 5.6, y - 7], [x + sx * 5.6, y - 16], [x + sx * 8, y - 3]].map((p) => p), '#6E6963', -0.05, { amp: 0.15, rim: 0.2 }); }   // the buttresses
+      B.fillQuadShaded(ctx, [[x - 2.8, y + 2.2], [x + 0.4, y + 3.8], [x + 0.4, y - 8], [x - 1.2, y - 13.5], [x - 2.8, y - 8]], '#2A2230', { face: 'sw', material: 'paint', noAO: true }, env);   // the lancet window
+      line(ctx, [x - 1.2, y - 13.5], [x - 1.2, y - 22], 0.8, '#2A2230', 0, 0.9);
+      const apex = [x, y - 52];
+      B.fillQuadShaded(ctx, [[x - 6.4, y - 25], [x, y - 22.4], [x, y - 25], apex], S, { face: 'sw', material: 'stone', noAO: true }, env);
+      B.fillQuadShaded(ctx, [[x, y - 22.4], [x + 6.4, y - 25], apex, [x, y - 25]], '#8F8A83', { face: 'se', material: 'stone', noAO: true }, env);
+      for (const k of [0.25, 0.45, 0.65]) { const yy = y - 25 - k * 27; B.orb(ctx, x - 3.4 * (1 - k), yy, 1.1, 1.1, '#A29D96', 0.1, { noRim: true }); B.orb(ctx, x + 3.4 * (1 - k), yy, 1.1, 1.1, '#A29D96', 0.1, { noRim: true }); }   // crockets up the spire
+      line(ctx, apex, [apex[0], apex[1] - 3.6], 1, C.gold2, 0.4, 1);
+      B.orb(ctx, x + 6.8, y - 17, 1.8, 1.5, '#8A857E', 0, { noRim: true }); B.orb(ctx, x + 8.6, y - 16.4, 1.1, 0.9, '#8A857E', 0.1, { noRim: true });   // the gargoyle on the near buttress
+      if (night) B.glow(ctx, [[x - 2.8, y + 2.2], [x + 0.4, y + 3.8], [x + 0.4, y - 8], [x - 2.8, y - 8]], GLOWS[0], env);
+    } else if (st === 'contemporary') {
+      miniBox(ctx, g, X0, Y0, 17, 12, 4, '#B9B6B0', 'stone', env, 0, { top: '#CFCCC5', topT: 0.2 });
+      const cx = x, cy = y - 27, rx = 19, ry = 21, pts = []; for (let k = 0; k <= 36; k++) { const t = k / 36 * Math.PI * 2; pts.push([cx + Math.cos(t) * rx, cy + Math.sin(t) * ry]); }
+      B.stroke(ctx, pts, 6.5, '#7E8C98', -0.15, 1, { smooth: true, cap: 'round' }); B.stroke(ctx, pts, 4.2, '#C9D3DC', 0.2, 1, { smooth: true, cap: 'round' });
+      const hl = []; for (let k = 4; k <= 15; k++) { const t = Math.PI * 1.05 + k / 36 * Math.PI * 2 * 0.6; hl.push([cx + Math.cos(t) * (rx - 0.6), cy + Math.sin(t) * (ry - 0.6)]); } B.stroke(ctx, hl, 1.3, '#FFFFFF', 0.6, 0.85, { smooth: true, cap: 'round' });   // the polished highlight
+      B.orb(ctx, cx, cy + 1, 6.5, 6.5, C.gold2, 0.1, { spec: 0.7 });
+      line(ctx, [cx - 12, y - 4], [cx - 9, y - 12], 1.4, '#7E8C98', 0, 0.9); line(ctx, [cx + 12, y - 4], [cx + 9, y - 12], 1.4, '#7E8C98', 0, 0.9);   // the feet the ring stands on
+    } else if (st === 'classical') {
+      const M0 = '#EDEAE2';
+      miniBox(ctx, g, X0, Y0, 9, 7, 3, '#D8D2C4', 'stone', env, 0, { top: '#E8E3D6', topT: 0.2 });
+      miniBox(ctx, g, X0, Y0, 6.4, 5, 3, '#E2DDCF', 'stone', env, 3, { top: '#EFEBDF', topT: 0.2 });
+      miniBox(ctx, g, X0, Y0, 4.4, 3.4, 12, M0, 'stone', env, 6, { top: '#F7F4EC', topT: 0.25 });
+      for (const dx of [-2.6, -0.9, 0.9, 2.6]) line(ctx, [x + dx - 0.6, y + 2.4 - 6], [x + dx - 0.6, y - 16], 0.5, '#B9B3A3', -0.2, 0.7);   // the flutes
+      const by = y - 19;
+      B.orb(ctx, x, by - 8, 4.6, 9.4, M0, 0.1, { spec: 0.4 });                              // the draped figure
+      for (const dx of [-2.4, 0, 2.4]) line(ctx, [x + dx, by - 13], [x + dx * 1.5, by - 0.5], 0.7, '#B9B3A3', -0.1, 0.8);   // the drapery folds
+      B.orb(ctx, x, by - 19.6, 2.5, 2.7, M0, 0.2, { spec: 0.4 });                           // the head
+      B.stroke(ctx, [[x - 2.8, by - 20.6], [x - 1.2, by - 22.8], [x + 1.4, by - 22.8], [x + 2.8, by - 20.6]], 0.9, C.gold2, 0.3, 1, { smooth: true, cap: 'round' });   // the laurel
+      line(ctx, [x + 3.4, by - 12], [x + 7, by - 22], 1.6, M0, 0, 1); B.stroke(ctx, [[x + 5.6, by - 23], [x + 8.6, by - 25], [x + 9.4, by - 20.5], [x + 6.6, by - 19.4]], 0.9, C.gold2, 0.2, 1, { cap: 'round' });   // the raised arm and its gold lyre
+    } else {   // mudbug
+      const R = '#C8321E', R2 = '#9E2414';
+      miniBox(ctx, g, X0, Y0, 16, 12, 5, '#4B2290', 'paint', env, 0, { top: '#5E2CA5', topT: 0.15 });
+      B.stroke(ctx, [[x - 15, y + 7.4], [x + 2, y + 15.4]], 1.6, C.gold2, 0.2, 1, { cap: 'round' }); B.stroke(ctx, [[x + 2, y + 15.4], [x + 15, y + 8.4]], 1.6, C.gold2, -0.1, 1, { cap: 'round' });   // the gold band round the plinth
+      const ty = y - 5;
+      for (let k = 0; k < 4; k++) B.orb(ctx, x - 6 - k * 3.4, ty - 4 + k * 0.4 - (k === 3 ? 1 : 0), 4.4 - k * 0.5, 3.6 - k * 0.4, k % 2 ? R2 : R, 0.04, { noRim: true });   // the curled tail
+      B.orb(ctx, x - 17, ty - 4, 5.4, 2.8, R2, -0.05, { noRim: true });                      // the tail fan
+      B.orb(ctx, x + 2, ty - 7.5, 11, 6.6, R, 0.08, { spec: 0.4 });                          // the body
+      B.orb(ctx, x + 9.6, ty - 9.6, 5.2, 4.2, R, 0.14, { spec: 0.4 });                       // the head
+      for (const s of [-1, 1]) {
+        const sx = x + 10 + s * 2.4, a0 = [sx, ty - 8.4];
+        B.stroke(ctx, [a0, [sx + s * 6, ty - 13], [sx + s * 8, ty - 22]], 2.4, R, 0, 1, { smooth: true, cap: 'round' });   // the raised arm
+        B.orb(ctx, sx + s * 9, ty - 25, 4.2, 3.4, R, 0.1, { spec: 0.35 }); B.orb(ctx, sx + s * 12, ty - 27.5, 2.4, 2.2, R, 0.05, { noRim: true });   // the claw
+        line(ctx, [x + 11 + s * 1.6, ty - 13], [x + 12.6 + s * 2.6, ty - 17.6], 0.7, C.black, 0, 0.9); B.orb(ctx, x + 12.6 + s * 2.6, ty - 18, 0.9, 0.9, C.black, 0.1, { noRim: true });   // the eye stalks
+      }
+      for (let k = 0; k < 3; k++) line(ctx, [x - 4 + k * 4, ty - 1.6], [x - 5 + k * 4, ty + 1.8], 1, R2, -0.1, 1);   // the walking legs
+      const cr = [x + 10, ty - 14.4];
+      flat(ctx, [[cr[0] - 3.6, cr[1]], [cr[0] - 3, cr[1] - 4.4], [cr[0] - 1.2, cr[1] - 2], [cr[0], cr[1] - 5.2], [cr[0] + 1.2, cr[1] - 2], [cr[0] + 3, cr[1] - 4.4], [cr[0] + 3.6, cr[1]]], C.gold2, 0.2);   // the Mardi Gras crown
+      B.orb(ctx, cr[0], cr[1] - 6, 0.9, 0.9, '#5E2CA5', 0, { noRim: true }); B.orb(ctx, cr[0] - 3.2, cr[1] - 4.8, 0.8, 0.8, '#1F6B3F', 0, { noRim: true });
+    }
+    if (night) B.softEllipse(ctx, x, y + 1, big ? 20 : 12, big ? 8 : 5, C.glow, 0.18, 0.16);
+    return b;
+  }
   /** the heritage locomotive (3 x 1): a short track and a black steam engine with a gold stripe, a stack, a cab, big drivers and a coal tender */
   function locoBody(ctx, g, frame, env) {
     const b = flatBody(g), night = g.night, longX = g.fw >= g.fh, L = (longX ? g.fw : g.fh) * 32, W = (longX ? g.fh : g.fw) * 32;
@@ -1744,7 +1834,7 @@
     B.fillQuadShaded(ctx, [[x, y - 17], [x + 8, y - 16 + wave], [x + 8, y - 12 + wave], [x, y - 13]], C.gold, { face: 'sw', material: 'cloth', noAO: true }, env);
     return b;
   }
-  const BODIES = { garage: garageBody, golf: golfBody, cistern: cisternBody, statue: statueBody, loco: locoBody, jet: jetBody, parade: paradeBody, box: standardBody, bunk: bunkBody, wings: wingsBody, substation: substationBody, tower: towerBody, generator: generatorBody,
+  const BODIES = { garage: garageBody, golf: golfBody, cistern: cisternBody, statue: statueBody, sculpt: sculptBody, loco: locoBody, jet: jetBody, parade: paradeBody, box: standardBody, bunk: bunkBody, wings: wingsBody, substation: substationBody, tower: towerBody, generator: generatorBody,
     quad: quadBody, parking: parkingBody, pond: pondBody, rookery: rookeryBody, batpole: batpoleBody, field: fieldBody, stadium: stadiumBody, habitat: (ctx, g, frame, env) => habitatBody(ctx, g, frame, env, 0, -1) };
 
   // ---------------------------------------------------------------------------

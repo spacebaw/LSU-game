@@ -22,8 +22,8 @@ const probe = (b, d) => { const W = BSU.MAP.W, Hh = BSU.MAP.H; for (const [x, y]
 const SEVEN = { tiger_habitat: "Roux's Grand Habitat", library: 'Research Library', dining_hall: 'Food Court', rec_center: 'Wellness Complex', health_center: 'Student Clinic', parking: 'Parking Garage', union: 'Student Union Commons' };
 
 // --- 1. the ten rows: well formed, varied, in the right Build tabs -------------------------------------------------------------------
-eq(D.catalogList.length, 81, '81 catalog rows');
-eq(BSU.B_ORDER.slice(71).join(','), NEW.join(','), 'rows 72-81 are the ten new ids in order');
+eq(D.catalogList.length, 87, '87 catalog rows (81 + the 6 sculptures)');
+eq(BSU.B_ORDER.slice(71, 81).join(','), NEW.join(','), 'rows 72-81 are the ten new ids in order');
 for (const id of NEW) {
   const r = C[id], v = BSU.validateCatalogRow(r);
   ok(!!r && v.ok, id + ' validates against the catalog schema' + (v.ok ? '' : ': ' + v.errors.join('; ')));
@@ -39,7 +39,7 @@ eq(['campus_store', 'bus_depot'].map(tabOf).join(','), 'life,life', 'the Campus 
 eq(['arena', 'golf_course'].map(tabOf).join(','), 'sports,sports', 'the Arena and the Golf Course are on the Sports tab');
 eq(['recycling', 'cistern'].map(tabOf).join(','), 'utilities,utilities', 'the Recycling Center and the Cistern are on the Utilities tab');
 eq(['tiger_statue', 'locomotive', 'trainer_jet', 'parade'].map(tabOf).join(','), 'grounds,grounds,grounds,grounds', 'the decorations and the Parade Ground are on the Grounds tab');
-for (const t of D.tabs) ok(t.rows.length <= (t.id === 'swamp' ? 14 : t.id === 'colleges' ? 15 : 12), 'tab ' + t.id + ' holds ' + t.rows.length + ' cards');
+for (const t of D.tabs) ok(t.rows.length <= (t.id === 'swamp' ? 14 : t.id === 'colleges' ? 15 : t.id === 'grounds' ? 16 : 12), 'tab ' + t.id + ' holds ' + t.rows.length + ' cards');
 {
   const COLLEGES = ['univ_college', 'online_center', 'business_college', 'education_college', 'masscomm_school', 'humanities_college', 'art_college', 'music_college', 'ag_college', 'science_college', 'honors_college', 'grad_school', 'rotc_armory', 'law_center', 'vet_school'];
   const col = D.tabs.find((t) => t.id === 'colleges').rows;

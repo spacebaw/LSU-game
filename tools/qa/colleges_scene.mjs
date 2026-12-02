@@ -86,8 +86,8 @@ must(bake.dup.length === 0, 'no two new buildings bake to the same sprite');
 console.log('== the Build sheet: the two new tabs, the Programs list on a college card');
 await g.eval(`(function () { var s = BSU.state; for (var t of BSU.data.tabs) s.ui.tabsIntroduced[t.id] = true; return true; })()`);
 const tabs = await g.eval(`BSU.data.tabs.map(function (t) { return [t.id, t.rows.length]; })`);
-const big = tabs.filter((t) => t[1] > (t[0] === 'swamp' ? 14 : t[0] === 'colleges' ? 15 : 12));
-must(big.length === 0, 'no tab holds more than 12 cards (Swamp 14 as before, Colleges 15): ' + JSON.stringify(big));
+const big = tabs.filter((t) => t[1] > (t[0] === 'swamp' ? 14 : t[0] === 'colleges' ? 15 : t[0] === 'grounds' ? 16 : 12));
+must(big.length === 0, 'no tab holds more than 12 cards (Swamp 14 as before, Colleges 15, Grounds 16): ' + JSON.stringify(big));
 for (const [tab, focus, name] of [['colleges', 'humanities_college', '5-sheet-colleges'], ['arts', 'nat_museum', '6-sheet-arts-venues']]) {
   await g.eval(`(BSU.ui.openBuildMenu(BSU.state, { tab: ${JSON.stringify(tab)}, focus: ${JSON.stringify(focus)} }), true)`); await sleep(700);
   const info = await g.eval(`(function () {

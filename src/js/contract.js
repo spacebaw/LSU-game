@@ -63,7 +63,9 @@
     'ag_college', 'science_college', 'honors_college', 'grad_school', 'rotc_armory', 'law_center', 'vet_school',
     'concert_hall', 'theatre', 'band_hall', 'art_gallery', 'vet_hospital', 'nat_museum', 'computer_lab', 'ag_greenhouses',
     // more buildings and upgrades pass: rows 72-81
-    'campus_store', 'arena', 'golf_course', 'recycling', 'cistern', 'bus_depot', 'tiger_statue', 'locomotive', 'trainer_jet', 'parade'
+    'campus_store', 'arena', 'golf_course', 'recycling', 'cistern', 'bus_depot', 'tiger_statue', 'locomotive', 'trainer_jet', 'parade',
+    // quick wins pass: rows 82-87, the six sculptures
+    'sculpt_still', 'sculpt_mudbug', 'sculpt_spire', 'sculpt_muse', 'sculpt_ribbons', 'sculpt_ring'
   ]);
   {
     const B = {};
@@ -1443,7 +1445,7 @@
       allowMarsh: 'boolean', alwaysPilings: 'boolean', buildDays: 'int', unlock: 'object:unlock',
       pip: 'enum:|gator|mosquito|cell|season', effects: 'object:effects', tiers: 'array:object:tier', paint: 'object:paint',
       namePool: 'string', why: 'string', desc: 'string', blurb: 'string', demolishable: 'boolean', shelterOwn: 'boolean',
-      programs: 'array:string', college: 'string'   // colleges pass: the departments a college lists on its cards; a venue's parent college row id
+      programs: 'array:string', college: 'string', keywords: 'string'   // colleges pass: the departments a college lists on its cards; a venue's parent college row id
     }),
     unlock: freeze({
       students: 'optional:number', prestige: 'optional:number', ecology: 'optional:number', milestone: 'optional:string',
@@ -1523,7 +1525,7 @@
     BSU.SELFTEST = true;
     try {
       for (const k of ['T', 'SURF', 'FLAG', 'SKY', 'OV', 'STORM', 'STORM_PHASE', 'OBJ', 'PLACE', 'SPR', 'B', 'EV', 'MAP']) BSU.assert(Object.isFrozen(BSU[k]), k + ' frozen');
-      BSU.assert(BSU.B_ORDER.length === 81 && Object.keys(BSU.B).length === 81, '81 catalog ids');   // L3: dredge_fill; water pass: road_bridge
+      BSU.assert(BSU.B_ORDER.length === 87 && Object.keys(BSU.B).length === 87, '87 catalog ids');   // L3: dredge_fill; water pass: road_bridge
       BSU.assert(BSU.MILESTONES.length === 30, '30 milestones');   // L2: landBaron, L3: reclaimed
       BSU.assert(new Set(BSU.EV_LIST).size === BSU.EV_LIST.length, 'event names unique');
       BSU.assert(Object.keys(BSU.EV).length === BSU.EV_LIST.length, 'EV constants unique');

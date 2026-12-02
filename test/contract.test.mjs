@@ -38,8 +38,8 @@ eq(BSU.STORM.PASSED, 7, 'STORM.PASSED = 7');
 eq(BSU.STORM_PHASE.CLEARING, 5, 'STORM_PHASE.CLEARING = 5');
 eq(BSU.PLACE.UPGRADE, 15, 'PLACE.UPGRADE = 15');
 eq(BSU.SPR.TIER_MASK, 3 << 5, 'SPR.TIER_MASK');
-eq(BSU.B_ORDER.length, 81, '81 catalog ids in B_ORDER (48 + the colleges pass: 15 colleges and 8 venues + the 10 of the more-buildings pass)');
-eq(Object.keys(BSU.B).length, 81, '81 keys in BSU.B');
+eq(BSU.B_ORDER.length, 87, '87 catalog ids in B_ORDER (6 sculptures + 48 + the colleges pass: 15 colleges and 8 venues + the 10 of the more-buildings pass)');
+eq(Object.keys(BSU.B).length, 87, '87 keys in BSU.B');
 eq(BSU.B_ORDER[47], 'road_bridge', 'row 48 is road_bridge (water pass)');
 eq(BSU.B_ORDER[46], 'dredge_fill', 'row 47 is dredge_fill (L3)');
 eq(BSU.PLACE.FILL, 17, 'PLACE.FILL is 17 (L3)');
@@ -324,7 +324,7 @@ const row = {
   cost: 700000, upkeep: 9000, wr: 3, needsPower: true, needsWater: true, pathAdjacency: true, roadWithin: 0, placeRule: BSU.PLACE.LAND,
   allowMarsh: true, alwaysPilings: false, buildDays: 2, unlock: {}, pip: '', effects, tiers: [],
   paint: { wall: ['#F5ECD7', '#E8D9B5'], roof: 'hip', roofColor: '#B5533C', floors: 4, windows: { cols: 6, rows: 4 }, decals: ['arcade'], accent: '#461D7C', lift: 0, special: '' },
-  namePool: 'halls', why: 'why', blurb: 'A sample building.', desc: 'desc', demolishable: true, shelterOwn: true, programs: [], college: ''
+  namePool: 'halls', why: 'why', blurb: 'A sample building.', desc: 'desc', demolishable: true, shelterOwn: true, programs: [], college: '', keywords: ''
 };
 const vr = BSU.validateCatalogRow(row);
 ok(vr.ok, 'a well-formed catalog row validates' + (vr.ok ? '' : ': ' + vr.errors.join('; ')));

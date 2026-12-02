@@ -80,3 +80,32 @@ Sources: `lsu.edu/academics/index.php` and each college's own site. The game is 
 Not campus units, left out: the two Health Sciences Centers (New Orleans, Shreveport).
 
 Totals: 18 top-level units (15 with no building yet) and about 75 schools, departments and programs.
+
+## 3. Second student's notes (pasted by Josh, 2026-12-02)
+
+Josh's decisions: do all of it, in the step order below; the game-day song is an original (no sampling or imitation of a real song); he agrees with the student on the rest, so panels open full screen and the university level counts students and team wins (alongside building and goals from section 0). College Town store names: offer two or three original names per store with what the store does, and let the student pick; never a real chain name.
+
+### Step A: quick wins
+- [x] **done** S1 "Colleges were not added, or I cannot see them": they exist (Colleges tab, 15). Make sure the tab and its locked cards show in the compact Build bar and the full sheet from a new game, greyed, with a plain line on the card face saying what unlocks them. (done, quick wins pass: colleges and arts tabs always listed from a new game; every greyed card says what unlocks it)
+- [x] **done** S4 "Add an option to terraform": Dredge & Fill (row 47) already does it; nobody finds it. Make it findable and have refusals that mention wet ground or pilings name it. (done, quick wins pass: renamed Fill Land (terraform and the old name searchable); wet-ground refusals end "or raise the ground with Fill Land")
+- [x] **done** S5 "Decorative buildings were not added": Tiger Statue, Trainer Jet and Heritage Locomotive exist (Grounds). Add art sculptures in distinct styles (minimalist, abstract, gothic, contemporary and so on). (done, quick wins pass: six sculptures on the Grounds tab: minimalist, abstract, gothic, contemporary, classical, playful)
+- [x] **done** S14 Show how many of each building you own, top right of its Build card. (done, quick wins pass: "×N" badge top right of every footprint Build card)
+- [x] **done** S8 Alerts bell shows red when a lot of problems are open. (done, quick wins pass: bell turns red at an urgent issue or five open ones)
+- [x] **done** S3 Upgraded Union and the Food Court should look taller with a Spanish-style facade. (done, quick wins pass: Union, Food Court and Culinary Pavilion are taller, stucco, red clay tile, arcade, bell tower)
+- [x] **done** S12 Dining menu: explain how the choices affect the university, show how much the menu cost changes, and show appeal as a thermometer (low green, middle purple, full gold, smooth gradient between). (done, quick wins pass: How this works, a cost-against-standard line and a green-purple-gold appeal thermometer in the menu editor)
+- [x] **done** S7a Panels more colourful: Build, Sports (Season) and Budget a gold to purple gradient; Storm light grey to navy; Land green to brown. (done, quick wins pass: Build, Season, Budget gold-purple; Storm grey-navy; Land green-brown header bands, white text passes 4.5:1)
+
+### Step B: hurricane correctness
+- [ ] S10 The forecast names an area but every building ends up affected; "Prepare for hurricane" seems to do nothing. Preparing must cut the chance of damage by at least 50 %.
+
+### Step C: movement and scale
+- [ ] S6 Every building a point of interest that students walk to, stand at or enter.
+- [ ] S16 Practice Field is too small, and players on it are drawn about half the size of walking students.
+- [ ] S2 Roads through the sunken (wet) ground on pilings, priced between a road and a Road Bridge.
+- [ ] S13 The upgraded Tiger Habitat should need more space around it and be larger.
+
+### Step D: the big passes
+- [ ] S11 Game-day music: an original, more "hype" track (with the audio items in section 1).
+- [ ] S9 A university level the player can see, driven by students and team wins as well as building and goals.
+- [ ] S15 College Town, modelled on a university-village district: bigger restaurants and stores with original names (ask which names the student prefers).
+- [ ] S7b Panels open full screen, bigger and more laid out.

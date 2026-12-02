@@ -121,7 +121,7 @@ const liveState = BSU.state;
   ok(q3.refused === 0 && q3.bridge === 2 && q3.placed === 4 && q3.cost === 2 * ROAD + 2 * ROAD * MULT, 'road: dry, marsh, water, dry → a 2-tile span over the bank at bridge price (' + q3.cost + ')');
   const pr3 = B.placeRun(s, 'road', row(24, 30, 33), { ignoreCash: true, noTie: true });   // crossings pass: a crossing ties both banks (crossings.test.mjs); this block is about the span, so no ties
   ok(pr3.ok && pr3.placed === 4 && s.tiles.surface[at(31, 24)] === SURF.ROAD && s.tiles.surface[at(32, 24)] === SURF.ROAD && pr3.cost === q3.cost, 'laid: the marsh bank carries the road as deck, priced like the water tile');
-  ok(B.canPlace(s, 'road', 31, 25, {}).reason === 'Use a Boardwalk or a bridge' || B.canPlace(s, 'road', 31, 25, {}).ok, 'a single click on open marsh still refuses (or the tile is dry): ' + B.canPlace(s, 'road', 31, 25, {}).reason);
+  ok(B.canPlace(s, 'road', 31, 25, {}).reason === 'Use a Boardwalk or a bridge, or raise the ground with Fill Land' || B.canPlace(s, 'road', 31, 25, {}).ok, 'a single click on open marsh still refuses (or the tile is dry): ' + B.canPlace(s, 'road', 31, 25, {}).reason);
   { const rm = B.remove(s, { tile: at(31, 24) }, 'demolish'), rw = B.remove(s, { tile: at(32, 24) }, 'demolish'); ok(rm.ok && rw.ok && rm.refund === rw.refund && rm.refund > 0, 'demolishing the bank deck refunds like the water deck (' + rm.refund + ')'); }
   for (const x of [30, 33]) B.remove(s, { tile: at(x, 24) }, 'demolish');
   // (c) the roads pass's scene: a 3-tile bayou with 1-tile marsh banks. Crossings pass: bridgeMaxSpan caps the REACH (the water), the deck carries
@@ -145,7 +145,7 @@ const liveState = BSU.state;
   // (d) a marsh band with no water is still a boardwalk job; a span that never reaches dry ground is refused as such
   marsh(31, 32); marsh(32, 32);
   const q5 = B.runQuote(s, 'road', row(32, 30, 33), {});
-  ok(q5.refused === 3 && q5.skipped.slice(0, 2).every((k) => k.reason === 'Use a Boardwalk or a bridge') && /^Not laid: /.test(q5.skipped[2].reason) && q5.cut === 1 && q5.placed === 1, 'a marsh band without water: "Use a Boardwalk or a bridge" on both tiles (crossings pass: and the tile past it is not laid)');
+  ok(q5.refused === 3 && q5.skipped.slice(0, 2).every((k) => k.reason === 'Use a Boardwalk or a bridge, or raise the ground with Fill Land') && /^Not laid: /.test(q5.skipped[2].reason) && q5.cut === 1 && q5.placed === 1, 'a marsh band without water: "Use a Boardwalk or a bridge" on both tiles (crossings pass: and the tile past it is not laid)');
   water(31, 36); water(32, 36);
   const q6 = B.runQuote(s, 'road', row(36, 31, 32), {});
   ok(q6.refused === 2 && q6.skipped.every((k) => k.reason === 'Bridges start from dry ground'), 'a water-only run with no bank: "Bridges start from dry ground"');

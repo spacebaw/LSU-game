@@ -122,7 +122,7 @@ ok(mp.ok && mp.needsPilings && mp.pilingsCost === 280000 && mp.color === 'yellow
 s.tiles.flags[BSU.idx(23, 21)] |= BSU.FLAG.PRESERVE;
 eq(B.canPlace(s, 'dorm', 23, 21, {}).reason, 'Preserve', 'preserve reason');
 s.tiles.flags[BSU.idx(23, 21)] &= ~BSU.FLAG.PRESERVE;
-eq(B.canPlace(s, 'road', 23, 23, {}).reason, 'Use a Boardwalk or a bridge', 'road on marsh');
+eq(B.canPlace(s, 'road', 23, 23, {}).reason, 'Use a Boardwalk or a bridge, or raise the ground with Fill Land', 'road on marsh');
 ok(B.canPlace(s, 'boardwalk', 23, 23, {}).ok, 'boardwalk on marsh');
 
 // --- bridge pass: the Pedestrian Bridge drag (water only, both ends on land, $45k/tile, landings get a path) ----

@@ -90,7 +90,7 @@
   const SKY_GLYPH = ['sunrise', 'sunny', 'sunset', 'sunset', 'moon'];   // U5: registry names (Dawn, Day, Golden, Dusk, Night)
   const SKY_NAME = ['Dawn', 'Day', 'Golden', 'Dusk', 'Night'];
   const MOOD_FACES = ['mood_bad', 'mood_bad', 'mood_neutral', 'mood', 'mood'];   // U5: registry names
-  const HINT_TEXT = { dredgeFill: 'Dredge spoil from the bayou raises marsh to dry land in ten days. Ecology pays for it.', saveUnavailable: 'Saves unavailable in this browser mode', perfMode: 'Performance mode', mute: 'Sound on · Shift+M to mute', pauseToPlan: 'Pause to plan', desireLine: 'Students want a path here' };
+  const HINT_TEXT = { dredgeFill: 'Fill Land: spoil from the bayou raises marsh to dry, buildable ground in ten days. Ecology pays for it.', saveUnavailable: 'Saves unavailable in this browser mode', perfMode: 'Performance mode', mute: 'Sound on · Shift+M to mute', pauseToPlan: 'Pause to plan', desireLine: 'Students want a path here' };
   const PANEL_KEYS = { budget: 'Budget', season: 'Season', storm: 'Storm', land: 'Land Office', almanac: 'Almanac', milestones: 'Milestones', log: 'Log', settings: 'Settings', howto: 'How to play', about: 'About', debug: 'Debug' };   // L2: land; U2: log
   // UI refresh U5: every icon comes from the one registry, BSU.icons (src/js/icons.js); `icon(name, cls)` below is the short local name for icons.get
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -548,8 +548,12 @@
     const reason = el('div', 'mo-reason', ''); reason.id = 'menu-reason';
     const grid = el('div', 'menu-grid'); grid.id = 'menu-grid';
     const note = el('div', 'menu-note', ''); note.id = 'menu-note';
-    p.appendChild(head); p.appendChild(title); p.appendChild(sum); p.appendChild(bar); p.appendChild(reason); p.appendChild(grid); p.appendChild(note);
-    E['menu-overlay'] = p; E['btn-menu-close'] = x; E['menu-title'] = title; E['menu-sum'] = sum; E['menu-presets'] = pre; E['menu-count'] = count; E['menu-reason'] = reason; E['menu-grid'] = grid; E['menu-note'] = note; return p;
+    const how = el('div', 'mo-how'); how.id = 'menu-how'; how.appendChild(el('div', 'k', 'How this works'));
+    how.appendChild(el('div', 'mo-how-t', 'Each dish has a cost per plate, a prep time and an appeal; the menu uses their averages. Cost is what the kitchen spends on every meal, so it comes straight out of the budget each month. Prep is how long a plate takes: a slower menu feeds fewer students a day, which cuts dining capacity. Appeal makes nearby students happier and brings in a few more applicants.'));
+    const delta = el('div', 'mo-delta', ''); delta.id = 'menu-delta';
+    const therm = el('div', 'mo-therm'); therm.id = 'menu-therm'; const thl = el('span', 'mo-therm-l', 'Appeal'); const tk = el('span', 'mo-track'); const tf = el('span', 'mo-fill'); tf.id = 'menu-fill'; tk.appendChild(tf); const tn = el('span', 'mo-therm-n', ''); tn.id = 'menu-therm-n'; therm.appendChild(thl); therm.appendChild(tk); therm.appendChild(tn);
+    p.appendChild(head); p.appendChild(title); p.appendChild(sum); p.appendChild(how); p.appendChild(delta); p.appendChild(therm); p.appendChild(bar); p.appendChild(reason); p.appendChild(grid); p.appendChild(note);
+    E['menu-overlay'] = p; E['btn-menu-close'] = x; E['menu-title'] = title; E['menu-sum'] = sum; E['menu-how'] = how; E['menu-delta'] = delta; E['menu-therm'] = therm; E['menu-fill'] = tf; E['menu-therm-n'] = tn; E['menu-presets'] = pre; E['menu-count'] = count; E['menu-reason'] = reason; E['menu-grid'] = grid; E['menu-note'] = note; return p;
   }
   function buildChips() {
     const perf = el('div', 'chip hidden', ''); perf.id = 'perf-chip'; const pm = el('div', 'chip hidden', 'Performance mode'); pm.id = 'perfmode-chip';
@@ -866,7 +870,14 @@
     else M.selectTool(s, t && t.id === id ? null : id);
     return true;
   }
-  function unlockText(reason) { const r = String(reason || 'later'); return /^unlocks?\b/i.test(r) ? r : 'Unlocks: ' + r; }
+  /** quick wins (S1): the plain line on a greyed card: "Unlocks at 1,200 students", "Unlocks at 2,500 students and prestige 35", "Unlocks when the College of Science is built" */
+  function unlockText(reason) {
+    const r = String(reason || 'later');
+    if (/^unlocks?\b/i.test(r)) return r;
+    let m = /^Reach (.+)$/i.exec(r); if (m) return 'Unlocks at ' + m[1];
+    m = /^Build the (.+)$/i.exec(r); if (m) return 'Unlocks when the ' + m[1] + ' is built';
+    return 'Unlocks: ' + r;
+  }
 
   // ---------------------------------------------------------------------------
   // DOM listeners → the machine (pointer / wheel / keys / gestures)
@@ -932,11 +943,11 @@
     on('power:blackout', function () { alertAt = -1e9; }); on('power:restored', function () { alertAt = -1e9; });
     on('building:flooded', function () { alertAt = -1e9; }); on('building:dried', function () { alertAt = -1e9; });
     on('coverage:changed', function () { inspDirty = true; });
-    on('building:placed', function () { paletteDirty = paletteDirty || false; inspDirty = true; needsAt = -1e9; bm.dirty = true; });
+    on('building:placed', function () { paletteDirty = true; inspDirty = true; needsAt = -1e9; bm.dirty = true; });
     on('building:complete', function () { needsAt = -1e9; bm.dirty = true; });
     on('building:menu', function () { needsAt = -1e9; inspAt = -1e9; });   // P6: a new card moves the Dining gauge and the inspect Menu section at once
     on('coverage:changed', function () { needsAt = -1e9; });
-    on('building:removed', function () { if (insp && insp.kind === 'building') { const s = stateOf(); if (s && !call('buildings', 'get', s, insp.id)) M.closeInspect(); } });
+    on('building:removed', function () { paletteDirty = true; bm.dirty = true; if (insp && insp.kind === 'building') { const s = stateOf(); if (s && !call('buildings', 'get', s, insp.id)) M.closeInspect(); } });
     on('ui:ticker', function () { tk.lastLen = -1; const s = stateOf(); if (s && s.ui && s.ui.panel === 'log' && dom()) refreshPanel(s, 'log'); });   // U2: the Log panel re-reads at once; the news snackbar follows in update
     on('save:written', function (p) { const s = stateOf(); if (s && p && p.slot && String(p.slot).indexOf('auto') !== 0 && String(p.slot)[0] !== '_') M.notify(s, { kind: 'info', text: 'Saved', ttl: 3000 }); });
     on('save:loaded', function () { if (titleOn) M.showTitle(false); });
@@ -1586,7 +1597,7 @@
     let first = String(pl.skipped[0].reason || 'cannot build here'), n = 0;
     if (/^Not laid: /.test(first)) { for (let k = 0; k < pl.skipped.length; k++) if (!/^Not laid: /.test(String(pl.skipped[k].reason))) { first = String(pl.skipped[k].reason); break; } }   // crossings pass: the refused crossing's own reason, not "past it"
     for (let k = 0; k < pl.skipped.length; k++) if (pl.skipped[k].reason === first) n++;
-    const noun = first === 'Use a Boardwalk or a bridge' ? 'marsh ' : first === 'Not on water' ? 'water ' : '';
+    const noun = /^Use a Boardwalk or a bridge/.test(first) ? 'marsh ' : first === 'Not on water' ? 'water ' : '';
     return n + ' ' + noun + (n === 1 ? 'tile' : 'tiles') + ' skipped: ' + first.charAt(0).toLowerCase() + first.slice(1);
   }
   // crossings pass: a crossing names both banks — "Near bank: connected · Far bank: ties in (3 tiles)" (near = where the drag started)
@@ -1784,6 +1795,19 @@
     for (const key of ['cheap', 'classic', 'chef']) { const pr = presets[key]; if (pr && pr.dishes.slice(0, ms.cap).sort().join() === have) return key; }
     return null;
   }
+  /** quick wins (S12): the menu's cost against the standard menu: {perMeal, monthly, text}; "Menu cost +$1.20 a meal · +$14k a month". Monthly = this kitchen's plates a month at the cost difference (a hall that has served nothing yet is estimated from its daily throughput) */
+  M.menuDelta = function (s, b, ms) {
+    const std = (((BSU.params && BSU.params.econ && BSU.params.econ.menu) || {}).tier || {}).standard || { cost: 6 };
+    const per = Math.round((fin(ms.meanCost, 0) - fin(std.cost, 6)) * 100) / 100;
+    const food = (b && call('economy', 'foodCostOf', s, b.id)) || { plates: 0 };
+    const plates = fin(food.plates, 0) > 0 ? fin(food.plates, 0) : fin(ms.throughput, 0) * 30;
+    const mo = Math.round(per * plates / 1000) * 1000;
+    const sg = function (v) { return v > 0 ? '+' : v < 0 ? '\u2212' : ''; };
+    const text = per === 0 ? 'Menu cost matches the standard menu ($' + fin(std.cost, 6).toFixed(2) + ' a meal)' : 'Menu cost ' + sg(per) + '$' + Math.abs(per).toFixed(2) + ' a meal \u00b7 ' + sg(mo || per) + money(Math.abs(mo)) + ' a month';
+    return { perMeal: per, monthly: mo, text: text };
+  };
+  /** quick wins (S12): the appeal thermometer: appeal 1-4 maps to 0-100 %, band low (green) under a third, full (gold) from two thirds up, mid (purple) between */
+  M.appealMeter = function (appeal) { const a = clamp(fin(appeal, 1), 1, 4), t = (a - 1) / 3; return { pct: Math.round(t * 100), appeal: Math.round(a * 10) / 10, band: t < 1 / 3 ? 'low' : t >= 2 / 3 ? 'full' : 'mid' }; };
   /** menu layout pass: the one-line summary the inspect panel and the overlay share — "Serves ~1,200/day · appeal ★★☆☆ · food $78k/mo · Campus Classic" */
   function menuSummary(s, b, ms) {
     const presets = (BSU.data && BSU.data.menuPresets) || {}, key = menuPresetKey(ms), food = call('economy', 'foodCostOf', s, b.id) || { total: 0 };
@@ -1836,6 +1860,8 @@
     if (!b || !ms) { M.closeMenuEditor(); return; }
     const r = rowOf(b.type) || { name: b.type };
     setText(E['menu-title'], (b.name || r.name) + ' · Menu'); setText(E['menu-sum'], menuSummary(s, b, ms));
+    setText(E['menu-delta'], M.menuDelta(s, b, ms).text);
+    { const am = M.appealMeter(ms.meanAppeal), fl = E['menu-fill']; if (fl && fl.style) { fl.style.width = Math.max(am.pct, 4) + '%'; fl.style.backgroundSize = (10000 / Math.max(am.pct, 4)) + '% 100%'; } E['menu-therm'].dataset.band = am.band; setText(E['menu-therm-n'], am.appeal.toFixed(1) + ' of 4'); }
     // presets (built once)
     const pre = E['menu-presets'];
     if (!pre.children.length) for (const key of ['cheap', 'classic', 'chef']) {
@@ -2005,7 +2031,7 @@
         if (t.flags & BSU.FLAG.WETLAND_ORIGINAL) body.appendChild(row('Wetland', 'original marsh'));
         if (t.flags & BSU.FLAG.PRESERVE) body.appendChild(row('Preserve', 'protected'));
         if (!cs) body.appendChild(row('Drains to', String(t.drainsTo || 'ground')));
-        const can = t.type === T.MARSH ? 'Boardwalks, levees, canals; buildings on Pilings' : (t.type === T.OPEN_WATER || t.type === T.BAYOU) ? 'Boardwalk bridges, a Surge Barrier' : t.type === T.POND ? 'nothing — it is a pond' : 'anything with a path on its edge';
+        const can = t.type === T.MARSH ? 'Boardwalks, levees, canals; buildings on Pilings; or raise it with Fill Land' : (t.type === T.OPEN_WATER || t.type === T.BAYOU) ? 'Boardwalk bridges, a Surge Barrier' : t.type === T.POND ? 'nothing — it is a pond' : 'anything with a path on its edge';
         if (!cs) body.appendChild(row('Can build', can));
       }
     } else if (kind === 'agent') {
@@ -2114,9 +2140,13 @@
   function unlockOf(s, id) { const u = call('buildings', 'unlocked', s, id); return u ? { ok: u.ok !== false, reason: u.reason || '' } : { ok: true, reason: '' }; }
   /** pure rule: a tab shows when introduced and (essentials or ≥ 1 unlocked row) */
   function tabVisible(tabId, introduced, unlockedCount) { return !!introduced && (tabId === 'essentials' || unlockedCount > 0); }
+  /** quick wins (S14): how many of each type stand on the campus (a Build card's top-right "×3"; nothing for a drag / paint tool, nothing at zero) */
+  function ownedCounts(s) { const m = {}; try { for (const b of (call('buildings', 'list', s) || [])) if (b && b.type) m[b.type] = (m[b.type] || 0) + 1; } catch (e) { /* stub */ } return m; }
+  function ownedBadge(r, own) { const n = r && r.kind === 'footprint' ? fin(own[r.id], 0) : 0; if (n <= 0) return null; const b = el('span', 'owned', '\u00d7' + n); b.title = n + (n === 1 ? ' stands' : ' stand') + ' on your campus'; return b; }
+  const ALWAYS_TABS = { colleges: 1, arts: 1 };   // quick wins (S1): these two tabs show from a new game with every card greyed and a line saying what unlocks it
   function visibleTabs(s) {
     const out = []; const intro = (s.ui && s.ui.tabsIntroduced) || {};
-    for (const t of tabsData()) { let n = 0; for (const id of t.rows) if (id !== 'founders_hall' && unlockOf(s, id).ok) n++; if (tabVisible(t.id, intro[t.id], n)) out.push(t); }
+    for (const t of tabsData()) { let n = 0; for (const id of t.rows) if (id !== 'founders_hall' && unlockOf(s, id).ok) n++; if (tabVisible(t.id, intro[t.id], n) || (ALWAYS_TABS[t.id] && intro[t.id])) out.push(t); }
     return out;
   }
   function currentTab(s) { const vis = visibleTabs(s); if (!vis.length) return null; const cur = vis.find(function (t) { return t.id === s.ui.paletteTab; }); return cur || vis[0]; }
@@ -2141,9 +2171,9 @@
     try {
       const s = state || stateOf(); if (!dom() || !s || !s.ui) return;
       paletteDirty = false;
-      const vis = visibleTabs(s), cur = currentTab(s); const reco = recommend(s);
+      const vis = visibleTabs(s), cur = currentTab(s); const reco = recommend(s), own = ownedCounts(s);
       if (cur && s.ui.paletteTab !== cur.id) s.ui.paletteTab = cur.id;
-      const key = vis.map(function (t) { return t.id; }).join(',') + '|' + (cur ? cur.id : '') + '|' + (cur ? cur.rows.map(function (id) { const u = unlockOf(s, id); return id + (u.ok ? '+' : '-' + u.reason) + (reco[id] || ''); }).join(',') : '');
+      const key = vis.map(function (t) { return t.id; }).join(',') + '|' + (cur ? cur.id : '') + '|' + (cur ? cur.rows.map(function (id) { const u = unlockOf(s, id); return id + (u.ok ? '+' : '-' + u.reason) + (reco[id] || '') + (own[id] || ''); }).join(',') : '');
       palRecoKey = JSON.stringify(reco); palRecoAt = clock;
       if (key === paletteKey) { refreshPips(s); return; }
       const hadKb = kb.in;
@@ -2167,6 +2197,7 @@
         if (u.ok) { const cost = el('div', 'cost', money(r.cost)); if (isRunRow(r)) cost.appendChild(el('span', 'per', '/tile')); it.appendChild(cost); }
         else { const cd = el('div', 'cost cond'); cd.appendChild(el('span', 'why', unlockText(u.reason))); it.appendChild(cd); }
         if (reco[id]) { const st = el('span', 'star'); st.title = badgeText(reco[id]); st.appendChild(icon('star', 'sm')); it.appendChild(st); }
+        { const ob = ownedBadge(r, own); if (ob) it.appendChild(ob); }
         it.addEventListener('click', function () { armCard(stateOf(), id, false); });
         it.addEventListener('focus', function () { kb.id = id; kb.in = true; });
         it.addEventListener('pointerenter', function (ev) { itemHover = { key: 'item:' + id, id: id, since: clock, px: fin(ev.clientX, 0), py: fin(ev.clientY, 0) }; try { const q = it.getBoundingClientRect(); itemHover.ax = q.left + q.width / 2; itemHover.ay = q.top - 8; } catch (e) { /* stub */ } });
@@ -2512,7 +2543,7 @@
   function buildBuildMenu() {
     const m = el('div', 'hidden bottom-sheet expanded'); m.id = 'build-menu'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Build');
     const hr = el('div', 'handle-row'); const handle = handleBtn('bm-handle', 'Collapse to the quick bar (Shift+G)'); hr.appendChild(handle);
-    const head = el('div', 'bm-head'); head.appendChild(el('div', 'bm-title', 'Build')); const sub = el('div', 'bm-sub', 'Pick a category, then a building. The star marks what the campus needs right now; greyed cards say what unlocks them.'); sub.id = 'bm-sub'; head.appendChild(sub);
+    const head = el('div', 'bm-head hd-band hd-build'); head.appendChild(el('div', 'bm-title', 'Build')); const sub = el('div', 'bm-sub', 'Pick a category, then a building. The star marks what the campus needs right now; greyed cards say what unlocks them.'); sub.id = 'bm-sub'; head.appendChild(sub);
     const field = el('label', 'text-field'); field.appendChild(icon('search')); const input = el('input'); input.id = 'bm-search'; input.type = 'search'; input.placeholder = 'Search buildings'; input.setAttribute('aria-label', 'Search buildings'); input.autocomplete = 'off'; input.spellcheck = false; field.appendChild(input);
     try {
       input.addEventListener('input', function () { M.searchBuildings(input.value); });
@@ -2586,7 +2617,7 @@
     const q = bm.query.split(/\s+/).filter(Boolean), out = [], seen = {};
     for (const t of vis) for (const id of t.rows) {
       if (!ok(id) || seen[id]) continue; const r = rowOf(id);
-      const hay = (r.name + ' ' + t.name + ' ' + (r.blurb || '') + ' ' + (r.desc || '') + ' ' + (r.programs ? r.programs.join(' ') : '') + ' ' + id).toLowerCase();
+      const hay = (r.name + ' ' + (r.keywords || '') + ' ' + t.name + ' ' + (r.blurb || '') + ' ' + (r.desc || '') + ' ' + (r.programs ? r.programs.join(' ') : '') + ' ' + id).toLowerCase();
       if (q.every(function (w) { return hay.indexOf(w) >= 0; })) { seen[id] = 1; out.push(id); }
     }
     return out;
@@ -2595,8 +2626,8 @@
     if (!dom() || !bm.open || !s || !s.ui) return;
     bm.dirty = false;
     const vis = visibleTabs(s), cur = currentTab(s); if (cur && s.ui.paletteTab !== cur.id) s.ui.paletteTab = cur.id;
-    const reco = recommend(s); const rows = bmRows(s, vis, cur);
-    const key = vis.map(function (t) { return t.id + (s.ui.newPips[t.id] ? '!' : ''); }).join(',') + '|' + (bm.query ? 'q:' + bm.query : (cur ? cur.id : '')) + '|' + rows.map(function (id) { const u = unlockOf(s, id); return id + (u.ok ? '+' : '-' + u.reason) + (reco[id] || ''); }).join(',') + '|' + fin(s.economy && s.economy.cash, 0);
+    const reco = recommend(s), own = ownedCounts(s); const rows = bmRows(s, vis, cur);
+    const key = vis.map(function (t) { return t.id + (s.ui.newPips[t.id] ? '!' : ''); }).join(',') + '|' + (bm.query ? 'q:' + bm.query : (cur ? cur.id : '')) + '|' + rows.map(function (id) { const u = unlockOf(s, id); return id + (u.ok ? '+' : '-' + u.reason) + (reco[id] || '') + (own[id] || ''); }).join(',') + '|' + fin(s.economy && s.economy.cash, 0);
     if (key !== bm.key) {
       bm.key = key; kbKeep = true;
       try {
@@ -2624,6 +2655,7 @@
           if (u.ok) { const reqs = el('div', 'bm-reqs'); for (const q of requirementsOf(r)) { const sp = el('span', 'bm-req'); sp.appendChild(icon(reqIcon(q), 'sm')); if (REQ_LABEL[q.glyph]) sp.appendChild(el('span', 'rq-l', REQ_LABEL[q.glyph])); sp.title = q.text; reqs.appendChild(sp); } if (r.w > 1 || r.h > 1) { const fp = el('span', 'bm-req fp', r.w + '×' + r.h); fp.title = 'Footprint ' + r.w + '×' + r.h + ' tiles' + (r.rotatable ? ' (R rotates)' : ''); reqs.appendChild(fp); } c.appendChild(reqs); }
           else { const lk = el('div', 'bm-lock'); lk.appendChild(el('span', null, unlockText(u.reason))); c.appendChild(lk); }
           if (reco[id]) { const st = el('span', 'bm-star star'); st.title = badgeText(reco[id]); st.appendChild(icon('star', 'sm')); c.appendChild(st); }
+          { const ob = ownedBadge(r, own); if (ob) c.appendChild(ob); }
           c.addEventListener('click', function () { armCard(stateOf(), id, false); });
           c.addEventListener('pointerenter', function () { bm.hover = id; }); c.addEventListener('pointerleave', function () { if (bm.hover === id) bm.hover = null; });
           c.addEventListener('focus', function () { bm.hover = id; kb.id = id; kb.in = true; });
@@ -2968,11 +3000,14 @@
     setText(e, parts.join(' · ') + ' · show'); show(e, true);
   }
   /** U2: the Alerts badge on its icon: the open count in error, a success dot when all clear; the rows below are built whether or not the popover is open (cheap: keyed) */
+  /** quick wins (S8): the bell is red when any open issue is urgent (severity 3) or five or more are open */
+  M.ALERT_RED_COUNT = 5;
+  M.alertsRed = function (main) { const l = main || []; if (l.length >= M.ALERT_RED_COUNT) return true; for (const it of l) if (it && fin(it.severity, 0) >= 3) return true; return false; };
   function refreshAlertsBadge(main, prog) {
     const b = E['alerts-badge']; if (!b) return;
-    const n = main.length; const k = n + '|' + (prog.length ? 'p' : '');
+    const n = main.length, red = M.alertsRed(main); const k = n + '|' + (prog.length ? 'p' : '') + (red ? 'r' : '');
     if (b.dataset.k === k) return; b.dataset.k = k;
-    setText(b, n ? String(n) : ''); cls(b, 'dot', !n); show(b, true);
+    setText(b, n ? String(n) : ''); cls(b, 'dot', !n); show(b, true); cls(E['btn-alerts'], 'alarm', red);   // quick wins (S8): the bell turns red when a lot needs fixing
     E['btn-alerts'].title = n ? 'Alerts: ' + n + (n === 1 ? ' issue' : ' issues') + ' (I cycles)' : (prog.length ? 'Alerts: no open issues, ' + prog.length + ' in progress' : 'Alerts: all clear');
   }
   function updateIssues(s) {
@@ -3337,6 +3372,7 @@
     if (!p.el && dom()) { const host = el('div', 'panel hidden'); host.id = 'panel-' + name; E['sheet-body'].appendChild(host); p.el = host; E['panel-' + name] = host; }   // U3: the panel lives in the sheet body (the ✕ and the title are the sheet's head)
     return p.el;
   }
+  const HEAD_BANDS = { budget: 'budget', season: 'season', storm: 'storm', land: 'land' };
   const PANEL_TITLES = { budget: 'Budget', season: 'Season', storm: 'Storm', land: 'Land Office', almanac: 'Almanac', milestones: 'Milestones', log: 'Log', settings: 'Settings', howto: 'How to play', about: 'About this build', debug: 'Debug' };
   /** U3: show the sheet in the state state.ui.panel names (null = the list): head title, back arrow, list vs panel host, the Menu icon's selected look, the FAB / pinned popovers stepping aside */
   function syncSheet() {
@@ -3344,6 +3380,7 @@
     const s = stateOf(); const name = s && s.ui ? s.ui.panel : null; const on = sheet.open;
     show(E['menu-sheet'], on); cls(E['btn-menu'], 'selected', on); cls(E.app, 'sheet-open', on);   // U5: .sheet-open + .title-on = the title card dims and slides aside (CSS)
     cls(E['menu-sheet'], 'panel-state', on && !!name);
+    { const hd = E['sheet-head'], k = name && HEAD_BANDS[name]; if (hd) { cls(hd, 'hd-band', on && !!k); for (const n in HEAD_BANDS) cls(hd, 'hd-' + HEAD_BANDS[n], on && k === HEAD_BANDS[n]); } }   // quick wins (S7a): Budget and Season gold-to-purple, Storm grey-to-navy, Land green-to-brown
     setText(E['sheet-title'], name ? (PANEL_TITLES[name] || PANEL_KEYS[name] || name) : 'Menu');
     show(E['btn-sheet-back'], on && !!name && !titleOn);   // opened from the title screen there is no list to go back to
     show(E['sheet-list'], !name);
@@ -3484,7 +3521,7 @@
   const HOW_GOAL = "Charter a university on the one dry ridge in a Louisiana swamp, and grow it into a flagship with 10,000 students and prestige 60. The swamp pushes back with floods, hurricanes and mosquitoes, so build for the water as much as for the students.";
   const HOW_GROUPS = [
     { h: 'Build', p: ['Pick a building (G) and click to place it. Drag to lay paths, roads and canals. A path or road clears the trees in its way.', "Everything must link to the Founders' Hall path. Build near a path and the game lays the tie for you. To cross water, drag a road, boardwalk or bridge bank to bank: both ends connect themselves."] },
-    { h: 'Survive the swamp', p: ['Rain floods low ground. Dig canals, add pumps, and use Dredge & Fill to raise marsh into dry land.', 'Close a levee ring before a hurricane lands, and keep mosquitoes down with ponds and bat houses.'] },
+    { h: 'Survive the swamp', p: ['Rain floods low ground. Dig canals, add pumps, and use Fill Land to raise marsh into dry land.', 'Close a levee ring before a hurricane lands, and keep mosquitoes down with ponds and bat houses.'] },
     { h: 'Grow', p: ['Beds, seats and dining set how many students can enroll, and tuition pays the bills.', 'Prestige comes from landmarks and winning football seasons. Buy more land at the Land Office (O).'] }
   ];
   /** the key table, one entry per column: k = the key chip, t = what it does, b = the data.keys bindings the row documents ([key, ctrl, shift, action]; ui.test checks every one against BSU.data.keys). N, I, Alt and the mouse are handled in keydown / the pointer machine, not data.keys */

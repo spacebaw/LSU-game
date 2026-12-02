@@ -200,7 +200,7 @@ let i0, other, eco0, cash0;
   const run = ms.slice(50, 58), cash = s3.economy.cash, eco = s3.wildlife.ecology, once3 = once(s3), elev = run.map((i) => s3.tiles.elev[i]);
   const r = H.fill(run);
   ok(r.ok && r.placed === 8 && s3.economy.cash === cash - 320000, 'fill 8 tiles for $320k');
-  const info = B.undoInfo(s3); ok(info && info.n === 8 && info.refund === 320000 && /Dredge/.test(info.name), 'undoInfo: "8 × Dredge & Fill", refund $320k: ' + JSON.stringify(info && { n: info.n, refund: info.refund, name: info.name }));
+  const info = B.undoInfo(s3); ok(info && info.n === 8 && info.refund === 320000 && /Fill Land/.test(info.name), 'undoInfo: "8 × Fill Land", refund $320k: ' + JSON.stringify(info && { n: info.n, refund: info.refund, name: info.name }));
   const u = B.undo(s3);
   ok(u.ok && u.n === 8 && u.refund === 320000, 'undo: refunded $320k');
   eq(s3.economy.cash, cash, 'cash is back exactly');
@@ -295,7 +295,7 @@ let i0, other, eco0, cash0;
     U.pointer('up', b.x, b.y, 0, M0);
     ok(cash - s9.economy.cash === 200000 && s9.fill.runs.length === 1 && s9.fill.runs[0].tiles.length === 5, 'released: one run of 5, $200k');
     ok(l1() === 'Already filling', 'after the commit the ghost re-reads the tile under the cursor: "' + l1() + '"');
-    const info = B.undoInfo(s9); ok(info && info.n === 5 && /Dredge/.test(info.name), 'the Undo chip covers the run');
+    const info = B.undoInfo(s9); ok(info && info.n === 5 && /Fill Land/.test(info.name), 'the Undo chip covers the run');
     ok(B.undo(s9).ok && s9.economy.cash === cash, 'undo through the same record');
     // a drag over a tile the tool refuses: skipped, shown in red; all refused: red with the reason
     const wet = (() => { for (let i = 0; i < 4096; i++) if (s9.tiles.type[i] === T.DRY && (i % 64) < 60) return i; return -1; })();

@@ -148,6 +148,8 @@ svg.ic{width:var(--icon);height:var(--icon);flex:none;fill:none;stroke:currentCo
 #topbar .actions{display:flex;align-items:center;gap:.2rem}
 #topbar .actions .btn.icon.selected{background:var(--secondary-container);color:var(--on-secondary-container)}
 .btn.icon .badge{position:absolute;top:.1rem;right:.1rem;min-width:1.6rem;height:1.6rem;padding:0 .4rem;border-radius:var(--shape-pill);background:var(--error);color:var(--on-error);font:600 var(--fs-label)/1.6rem var(--font);text-align:center;letter-spacing:0}
+.btn.icon .badge{background:var(--primary);color:var(--on-primary)}
+.btn.icon.alarm{background:var(--error);color:var(--on-error)} .btn.icon.alarm:hover{background:var(--error)} .btn.icon.alarm .badge{background:var(--on-error);color:var(--error)}
 .btn.icon .badge.dot{min-width:.8rem;width:.8rem;height:.8rem;padding:0;top:.5rem;right:.5rem;background:var(--success)}
 .btn.lit-chip{height:2.4rem;min-height:2.4rem;min-width:2.4rem;padding:0 .6rem;margin:0 .2rem;border-radius:var(--shape-pill);background:var(--secondary-container);color:var(--on-secondary-container);font:600 var(--fs-label)/1 var(--font);box-shadow:inset 0 0 0 1px var(--secondary)}
 #btn-storm .dot{display:none;position:absolute;right:4.4rem;top:50%;margin-top:-.5rem;width:1rem;height:1rem;border-radius:50%;background:var(--error);border:2px solid var(--surface)}
@@ -376,7 +378,7 @@ input.rename:focus{border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--
 .item.active{background:var(--secondary-container);border-color:var(--secondary)}
 .item.active .name{color:var(--on-secondary-container)}
 .item.locked .icon,.item.locked .name{opacity:var(--disabled)} .item.locked{background:var(--surface-container-low)} .item.locked .cost.cond{color:var(--on-surface-variant)}
-.item .star,.bm-star{position:absolute;top:.4rem;right:.4rem;width:2rem;height:2rem;border-radius:50%;background:var(--tertiary-container);color:var(--on-tertiary-container);display:flex;align-items:center;justify-content:center}
+.item .star,.bm-star{position:absolute;top:.4rem;left:.4rem;width:2rem;height:2rem;border-radius:50%;background:var(--tertiary-container);color:var(--on-tertiary-container);display:flex;align-items:center;justify-content:center}
 .item .star .ic,.bm-star .ic{width:1.4rem;height:1.4rem}
 .palette-side{flex:none;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:.4rem;padding-left:var(--sp-3);border-left:1px solid var(--outline-variant)}
 #btn-bulldoze.active{background:var(--secondary-container);color:var(--on-secondary-container)}
@@ -473,7 +475,9 @@ input[type="checkbox"]{accent-color:var(--primary)}
 .bm-price{display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap} .bm-cost{font:500 var(--fs-body)/1.2 var(--font);color:var(--on-surface-variant);font-variant-numeric:tabular-nums} .bm-upkeep{font:500 var(--fs-body)/1.2 var(--font);color:var(--on-surface-variant);font-variant-numeric:tabular-nums}
 .bm-req svg.ic{width:1.6rem;height:1.6rem} .bm-reqs{display:flex;gap:.3rem;flex-wrap:wrap;align-content:flex-start} .bm-req{display:inline-flex;align-items:center;gap:.3rem;font:500 var(--fs-label)/1.2 var(--font);padding:.2rem .6rem;border-radius:var(--shape-pill);background:var(--surface-container-high);color:var(--on-surface-variant);cursor:help} .bm-card.active .bm-req{background:var(--surface)}
 .bm-lock{font:500 var(--fs-label)/1.3 var(--font);color:var(--on-surface)} .bm-lock span{display:inline-block;padding:.2rem .8rem;border-radius:var(--shape-pill);background:var(--surface-container-high)}
-.bm-card .bm-star{top:.6rem;right:.6rem}
+.bm-card .bm-star{top:.6rem;left:.6rem}
+.owned{position:absolute;top:.4rem;right:.4rem;min-width:2.2rem;height:2.2rem;padding:0 .6rem;box-sizing:border-box;border-radius:var(--shape-pill);background:var(--primary);color:var(--on-primary);font:700 var(--fs-label)/2.2rem var(--font);text-align:center;font-variant-numeric:tabular-nums;pointer-events:none;z-index:1}
+.bm-card .owned{top:.6rem;right:.6rem}
 #bm-detail{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--outline-variant);font-size:var(--fs-body);line-height:1.45}
 #bm-dbody{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:var(--sp-4) var(--sp-4) var(--sp-2);display:flex;flex-direction:column;gap:var(--sp-3)}
 .bm-dfoot{flex:none;display:flex;align-items:center;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);border-top:1px solid var(--outline-variant);background:var(--surface)} .bm-dfoot:empty{display:none}
@@ -680,7 +684,7 @@ input[type="checkbox"]{accent-color:var(--primary)}
 .menu-grid .btn.dish.off-season .nm{text-decoration:line-through;color:var(--on-surface-variant)} .menu-grid .btn.dish.special{border-style:dashed}
 .menu-grid .btn.dish .nm{font-weight:700;color:inherit} .menu-grid .btn.dish.on .nm{color:inherit} .menu-grid .btn.dish.on .nm::before{content:"\2713\00a0";color:var(--primary)}
 .menu-grid .btn.dish .chips{display:flex;gap:.3rem;flex-wrap:nowrap} .menu-grid .chip-m{font-size:var(--fs-label);line-height:1.3;padding:.05rem .4rem;border-radius:.6rem;background:var(--surface-container);border:1px solid var(--outline-variant);color:var(--on-surface-variant);white-space:nowrap}
-.menu-grid .chip-m.appeal{color:var(--primary)} .menu-grid .chip-m.cost{color:var(--water)}
+.menu-grid .chip-m.appeal{color:var(--primary)} .menu-grid .chip-m.cost{color:var(--on-surface-variant)}
 #menu-overlay .menu-note{margin-top:.9rem;font-size:var(--fs-label);color:var(--on-surface-variant)}
 /* gators */
 #alert-close{margin-left:.2rem;opacity:.7}#alert-close:hover{opacity:1}
@@ -793,6 +797,24 @@ body.motion-on{--dur-std:160ms;--dur-open:240ms;--dur-close:160ms}   /* U6: the 
 body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{animation-duration:.01ms !important;animation-delay:0s !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;transition-delay:0s !important;scroll-behavior:auto !important}
 body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
 @media (prefers-reduced-motion: reduce){body:not(.motion-on) .coach-ring::after{animation:none;opacity:0}}
+/* quick wins (S7a): coloured header bands. White title and icons pass 4.5:1 along the whole gradient (darkest-gold #8F6700 start, mid-grey #68737F start: the lightest stops that still hold white text) */
+:root{--hd-build:linear-gradient(90deg,#8F6700,#4B2290);--hd-storm:linear-gradient(90deg,#68737F,#1B2D5B);--hd-land:linear-gradient(90deg,#2F6B3A,#6B4423);--hd-on:#FFFFFF}
+.hd-band{color:var(--hd-on)}
+.hd-band .title,.hd-band .bm-title,.hd-band .bm-sub,.hd-band .btn.icon,.hd-band .btn.icon .ic{color:var(--hd-on)}
+.hd-build,.hd-budget,.hd-season{background:var(--hd-build)} .hd-storm{background:var(--hd-storm)} .hd-land{background:var(--hd-land)}
+.bm-head.hd-band{padding-top:var(--sp-2);margin:0 0 var(--sp-2)}
+.sheet-head.hd-band{border-bottom-color:transparent}
+.hd-band .btn.icon:hover,.hd-band .btn.icon:focus-visible{background:rgba(255,255,255,.18)}
+/* quick wins (S12): the menu editor's explanation, cost line and appeal thermometer */
+.mo-how{margin:0 0 1rem;padding:.8rem 1.2rem;border-radius:var(--shape-sm);background:var(--surface-container-low);color:var(--on-surface)}
+.mo-how .k{font:600 var(--fs-label)/1.2 var(--font);letter-spacing:var(--track-label);text-transform:uppercase;color:var(--on-surface-variant);margin-bottom:.3rem}
+.mo-how-t{font-size:var(--fs-body);line-height:1.4}
+.mo-delta{margin:0 0 .8rem;font:600 var(--fs-body)/1.3 var(--font);color:var(--on-surface);font-variant-numeric:tabular-nums}
+.mo-therm{display:flex;align-items:center;gap:1rem;margin:0 0 1rem}
+.mo-therm-l{flex:none;font:600 var(--fs-label)/1 var(--font);letter-spacing:var(--track-label);text-transform:uppercase;color:var(--on-surface-variant)}
+.mo-track{position:relative;flex:1 1 auto;height:1.6rem;border-radius:var(--shape-pill);background:var(--surface-container-high);box-shadow:inset 0 0 0 1px var(--outline);overflow:hidden}
+.mo-fill{position:absolute;left:0;top:0;bottom:0;border-radius:var(--shape-pill);background-image:linear-gradient(90deg,var(--success),var(--secondary) 50%,var(--tertiary));background-repeat:no-repeat;box-shadow:inset 0 0 0 1px rgba(28,27,31,.35);transition:width var(--dur-open) var(--ease-std)}
+.mo-therm-n{flex:none;min-width:6.4rem;text-align:right;font:700 var(--fs-body)/1 var(--font);color:var(--on-surface);font-variant-numeric:tabular-nums}
 
 </style>
 </head>
@@ -866,7 +888,9 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     'ag_college', 'science_college', 'honors_college', 'grad_school', 'rotc_armory', 'law_center', 'vet_school',
     'concert_hall', 'theatre', 'band_hall', 'art_gallery', 'vet_hospital', 'nat_museum', 'computer_lab', 'ag_greenhouses',
     // more buildings and upgrades pass: rows 72-81
-    'campus_store', 'arena', 'golf_course', 'recycling', 'cistern', 'bus_depot', 'tiger_statue', 'locomotive', 'trainer_jet', 'parade'
+    'campus_store', 'arena', 'golf_course', 'recycling', 'cistern', 'bus_depot', 'tiger_statue', 'locomotive', 'trainer_jet', 'parade',
+    // quick wins pass: rows 82-87, the six sculptures
+    'sculpt_still', 'sculpt_mudbug', 'sculpt_spire', 'sculpt_muse', 'sculpt_ribbons', 'sculpt_ring'
   ]);
   {
     const B = {};
@@ -2246,7 +2270,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       allowMarsh: 'boolean', alwaysPilings: 'boolean', buildDays: 'int', unlock: 'object:unlock',
       pip: 'enum:|gator|mosquito|cell|season', effects: 'object:effects', tiers: 'array:object:tier', paint: 'object:paint',
       namePool: 'string', why: 'string', desc: 'string', blurb: 'string', demolishable: 'boolean', shelterOwn: 'boolean',
-      programs: 'array:string', college: 'string'   // colleges pass: the departments a college lists on its cards; a venue's parent college row id
+      programs: 'array:string', college: 'string', keywords: 'string'   // colleges pass: the departments a college lists on its cards; a venue's parent college row id
     }),
     unlock: freeze({
       students: 'optional:number', prestige: 'optional:number', ecology: 'optional:number', milestone: 'optional:string',
@@ -2326,7 +2350,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     BSU.SELFTEST = true;
     try {
       for (const k of ['T', 'SURF', 'FLAG', 'SKY', 'OV', 'STORM', 'STORM_PHASE', 'OBJ', 'PLACE', 'SPR', 'B', 'EV', 'MAP']) BSU.assert(Object.isFrozen(BSU[k]), k + ' frozen');
-      BSU.assert(BSU.B_ORDER.length === 81 && Object.keys(BSU.B).length === 81, '81 catalog ids');   // L3: dredge_fill; water pass: road_bridge
+      BSU.assert(BSU.B_ORDER.length === 87 && Object.keys(BSU.B).length === 87, '87 catalog ids');   // L3: dredge_fill; water pass: road_bridge
       BSU.assert(BSU.MILESTONES.length === 30, '30 milestones');   // L2: landBaron, L3: reclaimed
       BSU.assert(new Set(BSU.EV_LIST).size === BSU.EV_LIST.length, 'event names unique');
       BSU.assert(Object.keys(BSU.EV).length === BSU.EV_LIST.length, 'EV constants unique');
@@ -2486,7 +2510,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   for (const id of NEW_ROWS) NEEDS_WATER[id] = 1;
   for (const id of ['campus_store', 'arena', 'golf_course']) NEEDS_WATER[id] = 1;
   const NEW_TAB = { campus_store: 'life', bus_depot: 'life', arena: 'sports', golf_course: 'sports', recycling: 'utilities', cistern: 'utilities',
-    tiger_statue: 'grounds', locomotive: 'grounds', trainer_jet: 'grounds', parade: 'grounds',   // more buildings pass: rows 72-81
+    tiger_statue: 'grounds', locomotive: 'grounds', trainer_jet: 'grounds', parade: 'grounds', sculpt_still: 'grounds', sculpt_mudbug: 'grounds', sculpt_spire: 'grounds', sculpt_muse: 'grounds', sculpt_ribbons: 'grounds', sculpt_ring: 'grounds',   // more buildings pass: rows 72-81
     concert_hall: 'arts', theatre: 'arts', band_hall: 'arts', art_gallery: 'arts', vet_hospital: 'arts', nat_museum: 'arts', computer_lab: 'arts', ag_greenhouses: 'arts' };   // every other new college is in 'colleges'
   const PATH_ADJ_ROWS = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 28, 32, 34, 39, 40, 42, 43, 45, 46].concat(NEW_ROWS.map(function (id, i) { return 49 + i; })).concat([72, 73, 74, 75, 77]);   // 72-77: the store, arena, golf course, recycling center and bus depot want a path; the cistern and the decorations do not   // 45, 46 = bunkhouse, suites (P7)
   const ESSENTIALS = { path: 1, dorm: 1, dining_hall: 1, lecture_hall: 1, poboy: 1, quad: 1, live_oak: 1 };
@@ -2552,7 +2576,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     tiger_habitat: 'Landmark +8, +5 happiness within 15, home win +5%; the gators give Roux a wide berth.',
     surge_barrier: 'A gate that closes the bayou when the stage passes 2 ft. Needs 2 powered Pumps.',
     marsh_restoration: 'Turns 10–40 tiles back into marsh over 30 days; up to +15 ecology.',
-    dredge_fill: 'Raises marsh to dry land in ten days at $40k a tile. Ecology pays for it.',   // L3
+    dredge_fill: 'Terraform: raise marsh into dry buildable ground in ten days at $40k a tile. Ecology pays.',   // L3
     rookery: 'Landmark +6, +2 happiness within 8, and spoonbills every dawn.',
     // colleges and venues pass
     univ_college: '300 seats and +3 happiness within 8 tiles for first-years who are still deciding.',
@@ -2588,6 +2612,12 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     tiger_statue: 'Landmark +1 and +1 happiness within 5: the selfie spot.',
     locomotive: 'A retired steam engine on a short track: landmark +1.',
     trainer_jet: 'A retired trainer jet on a pole: landmark +1.',
+    sculpt_still: 'Minimalist: one white monolith with a gold line. Landmark +1, +1 happiness within 5.',
+    sculpt_mudbug: 'Playful: a giant red crawfish in a Mardi Gras crown. Landmark +1, +2 happiness within 6.',
+    sculpt_spire: 'Gothic: a pinnacled stone spire with a gargoyle. Landmark +1, +1 happiness within 5.',
+    sculpt_muse: 'Classical: a marble figure with a lyre on a fluted pedestal. Landmark +1, +1 happiness within 5.',
+    sculpt_ribbons: 'Abstract: three interlocking steel ribbons. Landmark +1, +2 happiness within 6.',
+    sculpt_ring: 'Contemporary: a polished ring around a golden sphere. Landmark +1, +2 happiness within 6.',
     parade: 'A drill lawn you drag out as a block: +3 happiness within 8, more beside an ROTC Armory.'
   };
 
@@ -2606,7 +2636,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       buildDays: kind === 'footprint' ? 1 + Math.floor(w * h / 6) : (kind === 'upgrade' ? 1 : 0),
       unlock: o.unlock || {}, pip: o.pip || '', effects: E(o.effects), tiers: o.tiers || [], paint: o.paint,
       namePool: o.namePool || '', why: o.why, desc: o.desc, blurb: BLURB[id] || '',
-      programs: o.programs || [], college: o.college || '',   // colleges pass: departments listed on the cards (each adds to applications); a venue's parent college row
+      programs: o.programs || [], college: o.college || '', keywords: o.keywords || '',   // quick wins: extra search words (the old name, what a student would type)
+        // colleges pass: departments listed on the cards (each adds to applications); a venue's parent college row
       demolishable: !NOT_DEMOLISHABLE[id], shelterOwn: id === 'dorm' || id === 'res_tower' || id === 'suites'
     };
     return r;
@@ -2715,10 +2746,10 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       tiers: [
         { tier: 1, name: 'Food Court', cost: 650000, upkeep: 12000, seats: 0, landmark: 0, shelter: 0, wr: 3, night: false, unlock: { students: 1200 }, buildDays: 5,
           effects: { feeds: 2000, diningRadius: 12, happiness: { value: 4, radius: 12 } },
-          paint: { floors: 2, windows: { cols: 6, rows: 2 }, features: ['awnings', 'vents', 'hvac', 'sign:DINING', 'planters', 'gallery'] } },
+          paint: { floors: 3, windows: { cols: 6, rows: 3 }, wall: ['#F4E7CF', '#E3CFA6'], material: 'stucco', roof: 'hip', roofColor: '#B5472E', trim: '#FBF4E4', features: ['spanish', 'belltower', 'awnings', 'vents', 'hvac', 'sign:DINING', 'planters', 'gallery'] } },
         { tier: 2, name: 'Culinary Pavilion', cost: 1500000, upkeep: 22000, seats: 0, landmark: 0, shelter: 0, wr: 3, night: false, unlock: { students: 3500, prestige: 25 }, buildDays: 7,
           effects: { feeds: 3200, diningRadius: 14, happiness: { value: 5, radius: 14 } },
-          paint: { floors: 3, windows: { cols: 6, rows: 3 }, roofColor: '#7A8A9A', features: ['awnings', 'vents', 'hvac', 'sign:DINING', 'planters', 'gallery:both', 'cupola:gold'] } }],
+          paint: { floors: 4, windows: { cols: 6, rows: 4 }, wall: ['#F4E7CF', '#E3CFA6'], material: 'stucco', roof: 'hip', roofColor: '#B5472E', trim: '#FBF4E4', features: ['spanish', 'belltower', 'awnings', 'vents', 'hvac', 'sign:DINING', 'planters', 'gallery:both'] } }],
       paint: P({ floors: 1, windows: { cols: 6, rows: 1 }, decals: ['vents', 'boilpot', 'dumpster'], features: ['awnings', 'vents', 'hvac', 'sign:DINING', 'planters'] }),
       namePool: 'dining',
       why: 'Hungry students leave. Dining is the third enrollment ceiling.',
@@ -2753,7 +2784,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       effects: { happiness: { value: 8, radius: 12 }, feeds: 400, shelter: 2000, special: ['festivalHost', 'idleHub'] },
       tiers: [{ tier: 1, name: 'Student Union Commons', cost: 2000000, upkeep: 22000, seats: 0, landmark: 0, shelter: 3000, wr: 3, night: false, unlock: { students: 1500 }, buildDays: 7,
         effects: { happiness: { value: 11, radius: 14 }, feeds: 800, shelter: 3000, special: ['festivalHost', 'idleHub'] },
-        paint: { floors: 3, windows: { cols: 6, rows: 3 }, wall: ['#E6DCC2', '#CDBF9E'], material: 'stone', roofColor: '#47536A', features: ['gallery:both', 'mullions', 'sign:UNION', 'flagpole', 'planters', 'steps', 'cupola:gold'] } }],
+        paint: { floors: 4, windows: { cols: 6, rows: 4 }, wall: ['#F4E7CF', '#E3CFA6'], material: 'stucco', roof: 'hip', roofColor: '#B5472E', trim: '#FBF4E4', features: ['spanish', 'belltower', 'gallery:both', 'mullions', 'sign:UNION', 'flagpole', 'planters', 'steps'] } }],
       paint: P({ floors: 2, windows: { cols: 6, rows: 2 }, decals: ['arcade', 'banner', 'fountain'], accent: PURPLE, features: ['gallery:both', 'mullions', 'sign:UNION', 'flagpole', 'planters', 'steps'] }),
       namePool: 'union',
       why: 'Where the campus idles, eats, and throws the Crawfish Boil.',
@@ -2919,11 +2950,11 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       why: 'Bigger rooms, a courtyard and a parking apron. Students pay for it.',
       desc: '240 beds; quality 3; +3 happiness radius 6; 60 parking spaces count toward the lot requirement; room fee $400 a bed a semester; shelters its own residents on ≥ 5-ft ground or Pilings.' }),
     // L3 — row 47, Swamp tab right after the canal: a 1×1 drag over Marsh only, on chartered land, ≥ 3 tiles from a Preserve; each run fills over params.terrain.fill.days
-    row({ n: 47, name: 'Dredge & Fill', kind: 'drag', cost: BSU.params.terrain.fill.cost, upkeep: 0, placeRule: PLACE.FILL,
+    row({ n: 47, name: 'Fill Land', keywords: 'terraform terraforming fill raise ground raise land dredge dredge and fill dredge & fill reclaim reclamation dry land dry ground fill marsh', kind: 'drag', cost: BSU.params.terrain.fill.cost, upkeep: 0, placeRule: PLACE.FILL,
       effects: { ecologyPerTile: -1 / BSU.params.terrain.fill.ecologyPer, special: ['fill'] },
       paint: flat(['#8A7A5A', '#5E5238'], ['pipes']),
-      why: 'Spoil from the bayou raises marsh to dry land. Ecology pays.',
-      desc: 'Marsh only, on chartered land; $40k a tile, ten days to fill; −1 ecology per 4 tiles (permanent); refused within 2 tiles of a Preserve; the tile becomes Dry ground.' }),
+      why: 'Spoil from the bayou raises marsh to dry, buildable land. Ecology pays.',
+      desc: 'Terraform: turns marsh into dry, buildable ground (the old Dredge & Fill). Marsh only, on chartered land; $40k a tile, ten days to fill; −1 ecology per 4 tiles (permanent); refused within 2 tiles of a Preserve; the tile becomes Dry ground.' }),
     // water pass — row 48, Paths tab right after the Campus Road: a road run that must cross water; deck at its own price, Campus Road on the dry ground of the run
     row({ n: 48, name: 'Road Bridge', kind: 'drag', cost: 10000 * BSU.params.build.bridgeCostMult, upkeep: 100, wr: 3, placeRule: PLACE.ROAD,
       effects: { surfaceId: SURF.ROAD, noise: { value: 1, radius: 1 } },
@@ -3111,7 +3142,38 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       effects: { happiness: { value: 3, radius: 8 }, special: ['paradeArmory', 'idleSpot'] },
       paint: flat(['#7FA347', '#6E8F3C'], [], 'parade'),
       why: 'A drill lawn for the whole corps. Drag it as wide as the regiment.',
-      desc: 'Drag a block of 2 × 2 lawns: +3 happiness radius 8, +2 more within 8 of a finished ROTC Armory; students idle here; no path needed.' })
+      desc: 'Drag a block of 2 × 2 lawns: +3 happiness radius 8, +2 more within 8 of a finished ROTC Armory; students idle here; no path needed.' }),
+    // quick wins pass (S5): rows 82-87, the six sculptures (Grounds tab)
+    row({ n: 82, name: 'Still Column', cost: 55000, upkeep: 150, wr: 3, unlock: { students: 500 },
+      effects: { landmark: 1, happiness: { value: 1, radius: 5 } },
+      paint: P({ wall: ['#E4E0D8', '#CFCBC2'], roof: 'none', roofColor: '', floors: 3, windows: { cols: 0, rows: 0 }, decals: [], material: 'stone', accent: '#F5B700' }),
+      why: 'It says nothing, and everyone has an opinion about it.',
+      desc: 'Minimalist sculpture, 1 × 1: landmark +1; +1 happiness radius 5; no path needed.' }),
+    row({ n: 83, name: 'Mardi Gras Mudbug', w: 2, h: 2, cost: 140000, upkeep: 400, wr: 3, unlock: { students: 700 },
+      effects: { landmark: 1, happiness: { value: 2, radius: 6 } },
+      paint: P({ wall: ['#C8321E', '#9E2414'], roof: 'none', roofColor: '', floors: 3, windows: { cols: 0, rows: 0 }, decals: [], material: 'stone', accent: '#F5B700' }),
+      why: 'Twelve feet of crawfish in a paper crown. The freshmen climb it anyway.',
+      desc: 'Playful Louisiana sculpture, 2 × 2: landmark +1; +2 happiness radius 6; no path needed.' }),
+    row({ n: 84, name: 'Vesper Spire', cost: 85000, upkeep: 250, wr: 3, unlock: { students: 1200 },
+      effects: { landmark: 1, happiness: { value: 1, radius: 5 } },
+      paint: P({ wall: ['#7B7670', '#6A655F'], roof: 'none', roofColor: '', floors: 4, windows: { cols: 0, rows: 0 }, decals: [], material: 'stone', accent: '#F5B700' }),
+      why: 'Pointed arches, a stern gargoyle and absolutely no shortcuts to the library.',
+      desc: 'Gothic sculpture, 1 × 1: landmark +1; +1 happiness radius 5; no path needed.' }),
+    row({ n: 85, name: 'Marble Muse', cost: 120000, upkeep: 300, wr: 3, unlock: { students: 1800, prestige: 15 },
+      effects: { landmark: 1, happiness: { value: 1, radius: 5 } },
+      paint: P({ wall: ['#EDEAE2', '#D8D2C4'], roof: 'none', roofColor: '', floors: 3, windows: { cols: 0, rows: 0 }, decals: [], material: 'stone', accent: '#F5B700' }),
+      why: 'She holds a lyre and has seen every finals week since the founding.',
+      desc: 'Classical sculpture, 1 × 1: landmark +1; +1 happiness radius 5; no path needed.' }),
+    row({ n: 86, name: 'Bayou Ribbons', w: 2, h: 2, cost: 180000, upkeep: 450, wr: 3, unlock: { students: 2400 },
+      effects: { landmark: 1, happiness: { value: 2, radius: 6 } },
+      paint: P({ wall: ['#5E2CA5', '#4B2290'], roof: 'none', roofColor: '', floors: 3, windows: { cols: 0, rows: 0 }, decals: [], material: 'stone', accent: '#F5B700' }),
+      why: 'Three steel loops that look like the river on a good day.',
+      desc: 'Abstract sculpture, 2 × 2: landmark +1; +2 happiness radius 6; no path needed.' }),
+    row({ n: 87, name: 'Horizon Ring', w: 2, h: 2, cost: 240000, upkeep: 500, wr: 3, unlock: { students: 3000, prestige: 25 },
+      effects: { landmark: 1, happiness: { value: 2, radius: 6 } },
+      paint: P({ wall: ['#C9D3DC', '#7E8C98'], roof: 'none', roofColor: '', floors: 3, windows: { cols: 0, rows: 0 }, decals: [], material: 'stone', accent: '#F5B700' }),
+      why: 'A polished ring around a gold sun. Best photographed at four.',
+      desc: 'Contemporary sculpture, 2 × 2: landmark +1; +2 happiness radius 6; no path needed.' })
 
   ];
   const catalog = {};
@@ -3130,7 +3192,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     sports: ['practice_field', 'stadium', 'arena', 'golf_course'],
     utilities: ['substation', 'water_tower', 'generator', 'wastewater', 'cistern', 'recycling'],
     life: ['union', 'rec_center', 'health_center', 'campus_store', 'bus_depot', 'quad', 'parking'],
-    grounds: ['live_oak', 'cypress', 'azalea', 'tiger_statue', 'parade', 'locomotive', 'trainer_jet', 'bell_tower', 'tiger_habitat', 'rookery'] };   // P7: cheap → premium, then the towers and the Greek row
+    grounds: ['live_oak', 'cypress', 'azalea', 'tiger_statue', 'sculpt_still', 'sculpt_mudbug', 'parade', 'sculpt_spire', 'locomotive', 'sculpt_muse', 'trainer_jet', 'sculpt_ribbons', 'sculpt_ring', 'bell_tower', 'tiger_habitat', 'rookery'] };   // P7: cheap → premium, then the towers and the Greek row
   for (const t of TAB_NAMES) {
     const ids = catalogList.filter(r => r.tab === t[0] && r.id !== 'founders_hall').map(r => r.id);
     const order = TAB_ORDER[t[0]];
@@ -3821,7 +3883,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     ['Laissez les Bons Temps Rouler', '20,000 students, prestige 85, ecology ≥ 50', {}],
     ['Untouched', 'Reach Flagship without draining a single marsh tile', {}],
     ['Land Baron', 'Charter 5 sections at the Land Office', { prestige: 2 }],   // L2
-    ['Reclaimed', 'Fill 50 marsh tiles to dry land with Dredge & Fill', {}],   // L3
+    ['Reclaimed', 'Fill 50 marsh tiles to dry land with Fill Land', {}],   // L3
     ['Five Colleges', 'Build five colleges', { cash: 250000 }],   // colleges pass
     ['Flagship Curriculum', 'Build every college: all fifteen, plus Engineering and Coastal Studies', { prestige: 3 }]   // colleges pass
   ];
@@ -4067,7 +4129,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     water: { glyph: '💧', text: 'Needs water: a Water Tower within 12 tiles' },
     path: { glyph: '🚶', text: 'Must touch a path or road on one edge' },
     road: { glyph: '🛣', text: 'Needs a Campus Road within {n} tiles' },
-    marsh: { glyph: '🪵', text: 'On marsh it goes up on Pilings (+40% cost)' },
+    marsh: { glyph: '🪵', text: 'On marsh it goes up on Pilings (+40% cost), or raise the ground with Fill Land' },
     place: {}
   };
   requirements.place[PLACE.PATH] = { glyph: '↔', text: 'Drag a run across land' };
@@ -4128,8 +4190,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     try {
       const D = BSU.data, L = D.catalogList, C = D.catalog;
       // 1. row count and numbering
-      check(L.length === 81, 'catalogList.length === 81 (got ' + L.length + ')');   // L3: dredge_fill; water pass: road_bridge
-      check(Object.keys(C).length === 81, 'catalog has 81 keys');
+      check(L.length === 87, 'catalogList.length === 87 (got ' + L.length + ')');   // L3: dredge_fill; water pass: road_bridge
+      check(Object.keys(C).length === 87, 'catalog has 87 keys');
       for (let i = 0; i < L.length; i++) {
         check(L[i].n === i + 1, 'row ' + (i + 1) + ' has n ' + L[i].n);
         check(C[L[i].id] === L[i], 'catalog[' + L[i].id + '] is the same object as catalogList[' + i + ']');
@@ -4217,7 +4279,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         check((o.reward.grant === 50000) !== (o.reward.prestige === 2), 'objective ' + id + ' has exactly one reward');
       }
       check(D.tabs.length === 12 && D.tabs[0].id === 'essentials', '12 tabs, essentials first');
-      for (const t of D.tabs) check(t.rows.length <= (t.id === 'swamp' ? 14 : t.id === 'colleges' ? 15 : 12), 'tab ' + t.id + ' holds at most 12 cards, Swamp 14 as before, Colleges 15 (got ' + t.rows.length + ')');   // colleges pass: the Build sheet stays scannable
+      for (const t of D.tabs) check(t.rows.length <= (t.id === 'swamp' ? 14 : t.id === 'colleges' ? 15 : t.id === 'grounds' ? 16 : 12), 'tab ' + t.id + ' holds at most 12 cards, Swamp 14 as before, Colleges 15, Grounds 16 (got ' + t.rows.length + ')');   // colleges pass: the Build sheet stays scannable
       const opp = Object.keys(D.opponents);
       check(opp.length === 9 && opp.filter(k => D.opponents[k].rival).length === 1 && opp.filter(k => D.opponents[k].crosstown).length === 1, '9 opponents, one rival, one crosstown');
       check(D.tutorial.length === 7 && D.tutorial.every((t, i) => t.stage === i && t.card.split(/\s+/).filter(Boolean).length <= 12), '7 tutorial stages, cards ≤ 12 words');
@@ -12562,6 +12624,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   // marsh tiles per bank; it lays Campus Road on the dry ground of its run (road price) and deck over the span (its own price, the bridge
   // price), must cross water, and a Campus Road run refused for its length names it.
   const SPAN_DRY = 'Bridges start from dry ground', OVER_WATER = 'Bridges go over water';
+  const MARSH_ROAD = 'Use a Boardwalk or a bridge, or raise the ground with Fill Land';   // quick wins (S4): every wet-ground refusal ends by naming Fill Land
   function isRoadBridge(row) { return !!row && row.id === 'road_bridge'; }
   function spanMax(row) { return isRoadBridge(row) ? Math.max(1, fin(PB.roadBridgeMaxSpan, 8) | 0) : PB.bridgeMaxSpan; }
   function bankMax(row) { return isRoadBridge(row) ? Math.max(0, fin(PB.roadBridgeBankMax, 4) | 0) : Math.max(0, fin(PB.bridgeBankMax, 2) | 0); }
@@ -12574,7 +12637,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   }
   function spanBankReason(row, wide) {
     const n = bankMax(row), tiles = n + (n === 1 ? ' tile' : ' tiles');
-    if (isRoadBridge(row)) return 'Marsh bank too wide for a Road Bridge (' + tiles + ' at most): cross where the marsh is narrower, or Dredge & Fill it';
+    if (isRoadBridge(row)) return 'Marsh bank too wide for a Road Bridge (' + tiles + ' at most): cross where the marsh is narrower, or raise the ground with Fill Land';
     const rb = rbRow();
     return 'Marsh bank too wide for a bridge (' + tiles + ' at most): use a Boardwalk' + (rb && wide <= bankMax(rb) ? ', or the Road Bridge (' + bankMax(rb) + ')' : '');
   }
@@ -12590,7 +12653,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       while (a - 1 >= 0 && spanTile(state, run[a - 1])) a--;
       while (b + 1 < run.length && spanTile(state, run[b + 1])) b++;
       let w0 = -1, w1 = -1; for (let q = a; q <= b; q++) if (hasWaterFlag(state, run[q])) { if (w0 < 0) w0 = q; w1 = q; }
-      if (w0 < 0) return { ok: false, reason: 'Use a Boardwalk or a bridge' };
+      if (w0 < 0) return { ok: false, reason: MARSH_ROAD };
       const reach = w1 - w0 + 1, bkMax = bankMax(row);   // the reach: first to last water tile (a marsh island between them counts)
       if (reach > spanMax(row)) return { ok: false, reason: spanWaterReason(row, reach) };
       if (w0 - a > bkMax || b - w1 > bkMax) return { ok: false, reason: spanBankReason(row, Math.max(w0 - a, b - w1)) };
@@ -12667,7 +12730,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         if (water) { const b = bridgeSpanOk(state, i, opts.tiles, row); if (!b.ok) return b.reason; r.bridge = true; return ''; }
         if (isMarsh(state, i)) {   // roads pass: a marsh bank inside a run's bridge span is deck (bridge price); any other marsh is refused as before
           if (Array.isArray(opts.tiles) && opts.tiles.length > 1) { const b = bridgeSpanOk(state, i, opts.tiles, row); if (b.ok) { r.bridge = true; return ''; } return b.reason; }
-          return isRoadBridge(row) ? OVER_WATER : 'Use a Boardwalk or a bridge';
+          return isRoadBridge(row) ? OVER_WATER : MARSH_ROAD;
         }
         if (isRoadBridge(row) && !(Array.isArray(opts.tiles) && opts.tiles.length > 1 && opts.tiles.indexOf(i) >= 0)) return OVER_WATER;   // water pass: on dry ground the Road Bridge lays road only as part of a run that crosses water
         return '';
@@ -12730,7 +12793,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         continue;
       }
       if (!isLand(state, i)) return 'Not on water';
-      if (!marshOk && isMarsh(state, i)) return 'Use a Boardwalk or a bridge';
+      if (!marshOk && isMarsh(state, i)) return MARSH_ROAD;
     }
     if (rule === PLACE.NEAR_WATER) {
       let near = false;
@@ -12851,7 +12914,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       // 6. slope
       if (hi - lo > PB.slopeFt + 1e-6) { r.needsGrading = true; r.gradingCost = PB.gradingPerTile * tiles.length; }
       // 7. marsh → pilings
-      if (marsh && !row.allowMarsh) return fail(r, 'Too wet: drain it or add Pilings');
+      if (marsh && !row.allowMarsh) return fail(r, 'Too wet: drain it, add Pilings, or raise the ground with Fill Land');
       if (marsh || row.alwaysPilings || opts.pilings === true) r.needsPilings = true;
     } else if (isRoadBridge(row)) {
       base = r.bridge ? row.cost : fin((rowOf('road') || row).cost, row.cost);   // water pass: the deck at the Road Bridge's own price, the approach on dry ground at the Campus Road's
@@ -15191,7 +15254,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
       r = M.canPlace(s, 'dorm', f.tx, f.ty + 2, { rot: 0 });
       A(!r.ok && r.reason === 'Occupied', 'overlapping founders → Occupied: ' + r.reason);
       r = M.canPlace(s, 'road', 40, 30, {});
-      A(!r.ok && r.reason === 'Use a Boardwalk or a bridge', 'road on marsh: ' + r.reason);
+      A(!r.ok && r.reason === MARSH_ROAD, 'road on marsh: ' + r.reason);
       r = M.canPlace(s, 'stadium', 38, 9, {});
       A(!r.ok && r.reason === 'Needs a Road within 4', 'stadium without road: ' + r.reason);
       r = M.canPlace(s, 'dorm', 100, 3, {});
@@ -30679,7 +30742,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     campus_store: { ground: 'pave' }, arena: { ground: 'pave', columns: 6 }, golf_course: { body: 'golf' },
     recycling: { ground: 'gravel', props: [{ kind: 'dumpster', margin: [1, 0.12] }, { kind: 'dumpster', margin: [1, 0.46] }] },
     cistern: { body: 'cistern' }, bus_depot: { ground: 'pave', box: [12, 116, 12, 50], boxL: [12, 70, 12, 84], props: [{ kind: 'buses' }] },
-    tiger_statue: { body: 'statue' }, locomotive: { body: 'loco' }, trainer_jet: { body: 'jet' }, parade: { body: 'parade' }
+    tiger_statue: { body: 'statue' }, sculpt_still: { body: 'sculpt', style: 'minimal' }, sculpt_mudbug: { body: 'sculpt', style: 'mudbug' }, sculpt_spire: { body: 'sculpt', style: 'gothic' }, sculpt_muse: { body: 'sculpt', style: 'classical' }, sculpt_ribbons: { body: 'sculpt', style: 'abstract' }, sculpt_ring: { body: 'sculpt', style: 'contemporary' }, locomotive: { body: 'loco' }, trainer_jet: { body: 'jet' }, parade: { body: 'parade' }
   });
   /** per-tier overrides of a row's HD_ROWS entry (the tier's paint overrides live on the catalog row: sprites_buildings.paintRow): the Parking Lot's tiers are a garage */
   const HD_TIERS = Object.freeze({ parking: { 1: { body: 'garage', ground: 'pave' }, 2: { body: 'garage', ground: 'pave' } } });
@@ -30958,7 +31021,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     } else { B.roofPlane(ctx, planes[ends[0]], color, { facing: ends[0], noShadow: true }, env); }
     for (const key of along ? ['ne', 'sw'] : ['nw', 'se']) B.roofPlane(ctx, planes[key], color, { facing: key, noShadow: true }, env);
     if (kind !== 'gable') B.roofPlane(ctx, planes[ends[1]], color, { facing: ends[1], noShadow: true }, env);
-    if (tin && lod0) for (const key of (along ? ['ne', 'sw'] : ['nw', 'se'])) { const pl = planes[key]; const n = Math.max(2, Math.round(Math.hypot(pl[1][0] - pl[0][0], pl[1][1] - pl[0][1]) / 6)); for (let i = 1; i < n; i++) { const t = i / n; line(ctx, lerp(pl[0], pl[1], t), lerp(pl[3], pl[2], t), 0.7, color, 0.5, 0.35); } }
+    const clay = hasF(g, 'spanish');   // quick wins (S3): red clay barrel tiles, alternate courses light and dark
+    if ((tin || clay) && lod0) for (const key of (along ? ['ne', 'sw'] : ['nw', 'se'])) { const pl = planes[key]; const n = Math.max(2, Math.round(Math.hypot(pl[1][0] - pl[0][0], pl[1][1] - pl[0][1]) / (clay ? 3.5 : 6))); for (let i = 1; i < n; i++) { const t = i / n; line(ctx, lerp(pl[0], pl[1], t), lerp(pl[3], pl[2], t), clay ? 1 : 0.7, color, clay ? (i % 2 ? -0.55 : 0.42) : 0.5, clay ? 0.5 : 0.35); } }
     line(ctx, a, c, 2, color, 0.6, 0.9);   // ridge cap
     // the eave shadow on the walls (clipped to the faces, not the brush's unclipped multiply)
     for (const f of [0, 1]) { const fq = faceQuad(b, f, 0, 1, 0, h); B.edgeFade(ctx, fq, fq[3], fq[2], 9, C.cool, -0.6, 0.4); }
@@ -31075,6 +31139,22 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     line(ctx, cap[0], cap[1], 1, g.trim, 0.8, 0.9); line(ctx, cap[1], cap[2], 1, g.trim, 0.2, 0.9);
     if (gold) { B.orb(ctx, x, y - bh - hw * 0.35, hw * 0.9, hw * 0.55, C.gold, 0.1, { spec: 0.5 }); line(ctx, [x, y - bh - hw * 0.9], [x, y - bh - hw * 0.9 - 3], 1, C.gold, 0.5, 1); B.orb(ctx, x, y - bh - hw * 0.9 - 3.4, 0.9, 0.9, C.white, 0.5, { noRim: true }); }
     else { B.plane(ctx, [[x - hw, y - bh - 0.5], [x + hw, y - bh - 0.5], [x, y - bh - hw * 0.9]], b.roofColor, 0.3, { amp: 0.2, rim: 0.3 }); line(ctx, [x, y - bh - hw * 0.9], [x, y - bh - hw * 0.9 - 2.5], 1, C.gold, 0.3, 1); }
+  }
+  /** quick wins (S3): the Spanish-style bell tower: a stucco shaft on the ridge, an arched bell opening on each face, a red clay-tile cap with a gold finial */
+  function drawBellTower(ctx, b, night, env) {
+    if (!b.ridge) return; const g = b.g, m = lerp(b.ridge[0], b.ridge[1], 0.8), x = m[0], y = m[1] + 3, bw = 16, bh = 21, hw = bw / 2, clay = b.roofColor || '#B5472E';
+    B.fillQuadShaded(ctx, [[x - hw, y - bh], [x, y - bh + hw / 2], [x, y + hw / 2 - 1], [x - hw, y - 1]], g.wallBase, { face: 'sw', material: 'stucco', noAO: true }, env);
+    B.fillQuadShaded(ctx, [[x, y - bh + hw / 2], [x + hw, y - bh], [x + hw, y - 1], [x, y + hw / 2 - 1]], g.wallBase, { face: 'se', material: 'stucco', noAO: true }, env);
+    for (const sg of [-1, 1]) {   // the arched bell opening on the SW (-1) and SE (+1) faces
+      const cx = x + sg * hw / 2, c0 = y - 1 + hw / 4, sl = -sg * 0.5, w2 = 2.6, top = c0 - 13;
+      ctx.fillStyle = night ? css(GLOWS[1], 0.9) : tone(g.wallBase, -0.88, 1); ctx.beginPath();
+      ctx.moveTo(cx - w2, c0 - 2 + (-w2) * sl); ctx.lineTo(cx + w2, c0 - 2 + w2 * sl); ctx.lineTo(cx + w2, top + w2 * sl); ctx.ellipse(cx, top, w2, 1.7, Math.atan(sl), 0, Math.PI, true); ctx.lineTo(cx - w2, c0 - 2 - w2 * sl); ctx.closePath(); ctx.fill();
+      B.orb(ctx, cx, top + 4, 1.6, 1.6, C.gold, 0.1, { spec: 0.4, noRim: true });   // the bell
+    }
+    line(ctx, [x - hw - 0.6, y - bh + 0.6 - 0.3], [x, y - bh + hw / 2 + 0.6], 1.2, g.trim, 0.6, 0.9); line(ctx, [x, y - bh + hw / 2 + 0.6], [x + hw + 0.6, y - bh + 0.6 - 0.3], 1.2, g.trim, 0.1, 0.9);   // the string course under the cap
+    const ap = [x, y - bh - hw * 1.05];
+    flat(ctx, [[x - hw - 1.5, y - bh - 0.6], [x, y - bh + hw / 2 + 0.6 - 0.6], ap], clay, 0.15); flat(ctx, [[x, y - bh + hw / 2 - 0.6], [x + hw + 1.5, y - bh - 0.6], ap], clay, -0.35);
+    line(ctx, [ap[0], ap[1]], [ap[0], ap[1] - 3], 1, C.gold, 0.5, 1); B.orb(ctx, ap[0], ap[1] - 3.6, 0.9, 0.9, C.gold, 0.4, { noRim: true });
   }
   /** two gabled dormers on the front roof plane with a lit pane at night */
   function drawDormers(ctx, b, night, env) {
@@ -31363,7 +31443,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     const wide = b.floors >= 2 || g.fw + g.fh >= 5; g.doorWide = wide;
     drawDoor(ctx, b, env, { wide: wide, night: night });
     drawRoof(ctx, b, env);
-    if (hasD(g, 'arcade')) drawArcade(ctx, b, g.row.id === 'union', night, env);
+    if (hasD(g, 'arcade') || hasF(g, 'spanish')) drawArcade(ctx, b, g.row.id === 'union', night, env);   // quick wins (S3): the Spanish-style tiers always carry the front arcade
     if (hasD(g, 'dome') && b.ridge) {   // the library's gold dome on a drum at the roof centre
       const m = mid(b.ridge[0], b.ridge[1]), r = Math.max(6, Math.min(g.fw, g.fh) * 5 + 2), col = g.paint.accent || C.gold;
       B.column(ctx, m[0], m[1] + 2, 6, r * 0.8, g.wallBase, env); B.orb(ctx, m[0], m[1] - 4 - r * 0.45, r, r * 0.72, col, 0.05, { spec: 0.55 }); line(ctx, [m[0], m[1] - 4 - r * 1.15], [m[0], m[1] - 4 - r * 1.15 - 3], 1.2, col, 0.5, 1); B.orb(ctx, m[0], m[1] - 7.6 - r * 1.15, 1, 1, C.white, 0.5, { noRim: true });
@@ -31376,6 +31456,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     if (hasD(g, 'awning') || hasF(g, 'awnings')) drawAwnings(ctx, b, env);
     if (hasF(g, 'banner:roux')) drawRouxBanners(ctx, b, env);
     if (hasF(g, 'dormers')) drawDormers(ctx, b, night, env);
+    if (hasF(g, 'belltower')) drawBellTower(ctx, b, night, env);
     if (hasF(g, 'cupola') || hasF(g, 'cupola:gold')) drawCupola(ctx, b, hasF(g, 'cupola:gold'), night, env);
     drawRoofGear(ctx, b, env);
     if (hasF(g, 'gutters')) drawGutters(ctx, b);
@@ -31570,7 +31651,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   // rectangle, the fan rows, the shader clip, the mast heads — lands on the painted structure) and the Tiger Habitat
   // (sprites.HABITAT: the pool, the den, the glass and the plaza where Roux's route and the lights pass expect them).
   // ---------------------------------------------------------------------------
-  const OWN_GROUND = { quad: 1, parking: 1, pond: 1, rookery: 1, batpole: 1, field: 1, stadium: 1, habitat: 1, golf: 1, cistern: 1, statue: 1, loco: 1, jet: 1, parade: 1 };
+  const OWN_GROUND = { quad: 1, parking: 1, pond: 1, rookery: 1, batpole: 1, field: 1, stadium: 1, habitat: 1, golf: 1, cistern: 1, statue: 1, loco: 1, jet: 1, parade: 1, sculpt: 1 };
   const OWN_STATES = { habitat: 1, stadium: 1 };   // dresses DAMAGED / BOARDED / FLOODED itself (the pen's OWN_STATES); H7: the stadium has its own too
   const RX = 45.25, RY = 22.63;        // the screen half-axes of a 1-tile ground circle
   /** footprint TILE coordinates (the pen's fpPt): (X, Y) tiles, `up` px — the stadium / field / habitat language */
@@ -32223,6 +32304,78 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     if (night) B.softEllipse(ctx, x, y + 1, 12, 5, C.glow, 0.25, 0.2);
     return b;
   }
+  /** quick wins (S5): the six sculptures, one body, six styles (D.style): minimal (a white monolith with a gold inlay), abstract (three interlocking steel ribbons), gothic (a pinnacled stone spire with a lancet window and a gargoyle), contemporary (a polished ring around a gold sphere), classical (a marble figure on a fluted pedestal) and mudbug (a giant red crawfish in a Mardi Gras crown) */
+  function sculptBody(ctx, g, frame, env) {
+    const b = flatBody(g), night = g.night, st = (g.D && g.D.style) || 'minimal', big = g.fw >= 2;
+    drawApron(ctx, g, APRON.pave, env, { lifted: g.lift > 0 });
+    const X0 = g.fw * 16, Y0 = g.fh * 16, c = fp(g, X0, Y0, 0), x = c[0], y = c[1];
+    B.shadow(ctx, { x: x + 4, y: y + 1, rx: big ? 22 : 11, ry: big ? 7 : 3.4, a: 0.28 }, env);
+    if (st === 'minimal') {
+      miniBox(ctx, g, X0, Y0, 8, 6, 3, '#CFCBC2', 'stone', env, 0, { top: '#E4E0D8', topT: 0.2 });
+      miniBox(ctx, g, X0, Y0, 3.2, 2.6, 34, '#F4F1EA', 'paint', env, 3, { top: '#FFFFFF', topT: 0.3, noAO: true });
+      line(ctx, [x - 1.4, y - 6], [x - 1.4, y - 34], 1.1, C.gold2, 0.2, 1); line(ctx, [x + 1.4, y - 5.2], [x + 1.4, y - 33], 0.9, C.gold2, -0.2, 0.9);   // the gold inlay on each face
+      B.orb(ctx, x, y - 37.6, 0.9, 0.9, C.gold2, 0.4, { noRim: true });
+    } else if (st === 'abstract') {
+      miniBox(ctx, g, X0, Y0, 19, 14, 3, '#2E2B34', 'stone', env, 0, { top: '#47434F', topT: 0.15 });
+      const ring = (cx, cy, rx, ry, col, w, tilt, a0) => { const pts = []; for (let k = 0; k <= 26; k++) { const t = a0 + k / 26 * Math.PI * 1.75; pts.push([cx + Math.cos(t) * rx + Math.sin(t * 2 + tilt) * 2.4, cy + Math.sin(t) * ry]); } B.stroke(ctx, pts, w, col, 0.1, 1, { smooth: true, cap: 'round' }); B.stroke(ctx, pts, w * 0.35, col, 0.6, 0.9, { smooth: true, cap: 'round' }); };
+      ring(x - 6, y - 24, 13, 20, '#5E2CA5', 5.5, 0.3, 0.2); ring(x + 6, y - 22, 13, 19, '#F5B700', 5, 1.6, 2.1); ring(x, y - 26, 16, 12, '#E07020', 4.6, 3.1, 4.0);
+      B.orb(ctx, x + 1, y - 38, 3.6, 3.6, '#E8EDF2', 0.2, { spec: 0.6 });
+    } else if (st === 'gothic') {
+      const S = '#7B7670';
+      miniBox(ctx, g, X0, Y0, 8, 6, 5, '#6A655F', 'stone', env, 0, { top: '#8A857E', topT: 0.15 });
+      miniBox(ctx, g, X0, Y0, 5, 4, 20, S, 'stone', env, 5, { top: '#97928B', topT: 0.2 });
+      for (const sx of [-1, 1]) { B.plane(ctx, [[x + sx * 8, y + 1], [x + sx * 5.6, y - 7], [x + sx * 5.6, y - 16], [x + sx * 8, y - 3]].map((p) => p), '#6E6963', -0.05, { amp: 0.15, rim: 0.2 }); }   // the buttresses
+      B.fillQuadShaded(ctx, [[x - 2.8, y + 2.2], [x + 0.4, y + 3.8], [x + 0.4, y - 8], [x - 1.2, y - 13.5], [x - 2.8, y - 8]], '#2A2230', { face: 'sw', material: 'paint', noAO: true }, env);   // the lancet window
+      line(ctx, [x - 1.2, y - 13.5], [x - 1.2, y - 22], 0.8, '#2A2230', 0, 0.9);
+      const apex = [x, y - 52];
+      B.fillQuadShaded(ctx, [[x - 6.4, y - 25], [x, y - 22.4], [x, y - 25], apex], S, { face: 'sw', material: 'stone', noAO: true }, env);
+      B.fillQuadShaded(ctx, [[x, y - 22.4], [x + 6.4, y - 25], apex, [x, y - 25]], '#8F8A83', { face: 'se', material: 'stone', noAO: true }, env);
+      for (const k of [0.25, 0.45, 0.65]) { const yy = y - 25 - k * 27; B.orb(ctx, x - 3.4 * (1 - k), yy, 1.1, 1.1, '#A29D96', 0.1, { noRim: true }); B.orb(ctx, x + 3.4 * (1 - k), yy, 1.1, 1.1, '#A29D96', 0.1, { noRim: true }); }   // crockets up the spire
+      line(ctx, apex, [apex[0], apex[1] - 3.6], 1, C.gold2, 0.4, 1);
+      B.orb(ctx, x + 6.8, y - 17, 1.8, 1.5, '#8A857E', 0, { noRim: true }); B.orb(ctx, x + 8.6, y - 16.4, 1.1, 0.9, '#8A857E', 0.1, { noRim: true });   // the gargoyle on the near buttress
+      if (night) B.glow(ctx, [[x - 2.8, y + 2.2], [x + 0.4, y + 3.8], [x + 0.4, y - 8], [x - 2.8, y - 8]], GLOWS[0], env);
+    } else if (st === 'contemporary') {
+      miniBox(ctx, g, X0, Y0, 17, 12, 4, '#B9B6B0', 'stone', env, 0, { top: '#CFCCC5', topT: 0.2 });
+      const cx = x, cy = y - 27, rx = 19, ry = 21, pts = []; for (let k = 0; k <= 36; k++) { const t = k / 36 * Math.PI * 2; pts.push([cx + Math.cos(t) * rx, cy + Math.sin(t) * ry]); }
+      B.stroke(ctx, pts, 6.5, '#7E8C98', -0.15, 1, { smooth: true, cap: 'round' }); B.stroke(ctx, pts, 4.2, '#C9D3DC', 0.2, 1, { smooth: true, cap: 'round' });
+      const hl = []; for (let k = 4; k <= 15; k++) { const t = Math.PI * 1.05 + k / 36 * Math.PI * 2 * 0.6; hl.push([cx + Math.cos(t) * (rx - 0.6), cy + Math.sin(t) * (ry - 0.6)]); } B.stroke(ctx, hl, 1.3, '#FFFFFF', 0.6, 0.85, { smooth: true, cap: 'round' });   // the polished highlight
+      B.orb(ctx, cx, cy + 1, 6.5, 6.5, C.gold2, 0.1, { spec: 0.7 });
+      line(ctx, [cx - 12, y - 4], [cx - 9, y - 12], 1.4, '#7E8C98', 0, 0.9); line(ctx, [cx + 12, y - 4], [cx + 9, y - 12], 1.4, '#7E8C98', 0, 0.9);   // the feet the ring stands on
+    } else if (st === 'classical') {
+      const M0 = '#EDEAE2';
+      miniBox(ctx, g, X0, Y0, 9, 7, 3, '#D8D2C4', 'stone', env, 0, { top: '#E8E3D6', topT: 0.2 });
+      miniBox(ctx, g, X0, Y0, 6.4, 5, 3, '#E2DDCF', 'stone', env, 3, { top: '#EFEBDF', topT: 0.2 });
+      miniBox(ctx, g, X0, Y0, 4.4, 3.4, 12, M0, 'stone', env, 6, { top: '#F7F4EC', topT: 0.25 });
+      for (const dx of [-2.6, -0.9, 0.9, 2.6]) line(ctx, [x + dx - 0.6, y + 2.4 - 6], [x + dx - 0.6, y - 16], 0.5, '#B9B3A3', -0.2, 0.7);   // the flutes
+      const by = y - 19;
+      B.orb(ctx, x, by - 8, 4.6, 9.4, M0, 0.1, { spec: 0.4 });                              // the draped figure
+      for (const dx of [-2.4, 0, 2.4]) line(ctx, [x + dx, by - 13], [x + dx * 1.5, by - 0.5], 0.7, '#B9B3A3', -0.1, 0.8);   // the drapery folds
+      B.orb(ctx, x, by - 19.6, 2.5, 2.7, M0, 0.2, { spec: 0.4 });                           // the head
+      B.stroke(ctx, [[x - 2.8, by - 20.6], [x - 1.2, by - 22.8], [x + 1.4, by - 22.8], [x + 2.8, by - 20.6]], 0.9, C.gold2, 0.3, 1, { smooth: true, cap: 'round' });   // the laurel
+      line(ctx, [x + 3.4, by - 12], [x + 7, by - 22], 1.6, M0, 0, 1); B.stroke(ctx, [[x + 5.6, by - 23], [x + 8.6, by - 25], [x + 9.4, by - 20.5], [x + 6.6, by - 19.4]], 0.9, C.gold2, 0.2, 1, { cap: 'round' });   // the raised arm and its gold lyre
+    } else {   // mudbug
+      const R = '#C8321E', R2 = '#9E2414';
+      miniBox(ctx, g, X0, Y0, 16, 12, 5, '#4B2290', 'paint', env, 0, { top: '#5E2CA5', topT: 0.15 });
+      B.stroke(ctx, [[x - 15, y + 7.4], [x + 2, y + 15.4]], 1.6, C.gold2, 0.2, 1, { cap: 'round' }); B.stroke(ctx, [[x + 2, y + 15.4], [x + 15, y + 8.4]], 1.6, C.gold2, -0.1, 1, { cap: 'round' });   // the gold band round the plinth
+      const ty = y - 5;
+      for (let k = 0; k < 4; k++) B.orb(ctx, x - 6 - k * 3.4, ty - 4 + k * 0.4 - (k === 3 ? 1 : 0), 4.4 - k * 0.5, 3.6 - k * 0.4, k % 2 ? R2 : R, 0.04, { noRim: true });   // the curled tail
+      B.orb(ctx, x - 17, ty - 4, 5.4, 2.8, R2, -0.05, { noRim: true });                      // the tail fan
+      B.orb(ctx, x + 2, ty - 7.5, 11, 6.6, R, 0.08, { spec: 0.4 });                          // the body
+      B.orb(ctx, x + 9.6, ty - 9.6, 5.2, 4.2, R, 0.14, { spec: 0.4 });                       // the head
+      for (const s of [-1, 1]) {
+        const sx = x + 10 + s * 2.4, a0 = [sx, ty - 8.4];
+        B.stroke(ctx, [a0, [sx + s * 6, ty - 13], [sx + s * 8, ty - 22]], 2.4, R, 0, 1, { smooth: true, cap: 'round' });   // the raised arm
+        B.orb(ctx, sx + s * 9, ty - 25, 4.2, 3.4, R, 0.1, { spec: 0.35 }); B.orb(ctx, sx + s * 12, ty - 27.5, 2.4, 2.2, R, 0.05, { noRim: true });   // the claw
+        line(ctx, [x + 11 + s * 1.6, ty - 13], [x + 12.6 + s * 2.6, ty - 17.6], 0.7, C.black, 0, 0.9); B.orb(ctx, x + 12.6 + s * 2.6, ty - 18, 0.9, 0.9, C.black, 0.1, { noRim: true });   // the eye stalks
+      }
+      for (let k = 0; k < 3; k++) line(ctx, [x - 4 + k * 4, ty - 1.6], [x - 5 + k * 4, ty + 1.8], 1, R2, -0.1, 1);   // the walking legs
+      const cr = [x + 10, ty - 14.4];
+      flat(ctx, [[cr[0] - 3.6, cr[1]], [cr[0] - 3, cr[1] - 4.4], [cr[0] - 1.2, cr[1] - 2], [cr[0], cr[1] - 5.2], [cr[0] + 1.2, cr[1] - 2], [cr[0] + 3, cr[1] - 4.4], [cr[0] + 3.6, cr[1]]], C.gold2, 0.2);   // the Mardi Gras crown
+      B.orb(ctx, cr[0], cr[1] - 6, 0.9, 0.9, '#5E2CA5', 0, { noRim: true }); B.orb(ctx, cr[0] - 3.2, cr[1] - 4.8, 0.8, 0.8, '#1F6B3F', 0, { noRim: true });
+    }
+    if (night) B.softEllipse(ctx, x, y + 1, big ? 20 : 12, big ? 8 : 5, C.glow, 0.18, 0.16);
+    return b;
+  }
   /** the heritage locomotive (3 x 1): a short track and a black steam engine with a gold stripe, a stack, a cab, big drivers and a coal tender */
   function locoBody(ctx, g, frame, env) {
     const b = flatBody(g), night = g.night, longX = g.fw >= g.fh, L = (longX ? g.fw : g.fh) * 32, W = (longX ? g.fh : g.fw) * 32;
@@ -32283,7 +32436,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     B.fillQuadShaded(ctx, [[x, y - 17], [x + 8, y - 16 + wave], [x + 8, y - 12 + wave], [x, y - 13]], C.gold, { face: 'sw', material: 'cloth', noAO: true }, env);
     return b;
   }
-  const BODIES = { garage: garageBody, golf: golfBody, cistern: cisternBody, statue: statueBody, loco: locoBody, jet: jetBody, parade: paradeBody, box: standardBody, bunk: bunkBody, wings: wingsBody, substation: substationBody, tower: towerBody, generator: generatorBody,
+  const BODIES = { garage: garageBody, golf: golfBody, cistern: cisternBody, statue: statueBody, sculpt: sculptBody, loco: locoBody, jet: jetBody, parade: paradeBody, box: standardBody, bunk: bunkBody, wings: wingsBody, substation: substationBody, tower: towerBody, generator: generatorBody,
     quad: quadBody, parking: parkingBody, pond: pondBody, rookery: rookeryBody, batpole: batpoleBody, field: fieldBody, stadium: stadiumBody, habitat: (ctx, g, frame, env) => habitatBody(ctx, g, frame, env, 0, -1) };
 
   // ---------------------------------------------------------------------------
@@ -42237,7 +42390,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   const SKY_GLYPH = ['sunrise', 'sunny', 'sunset', 'sunset', 'moon'];   // U5: registry names (Dawn, Day, Golden, Dusk, Night)
   const SKY_NAME = ['Dawn', 'Day', 'Golden', 'Dusk', 'Night'];
   const MOOD_FACES = ['mood_bad', 'mood_bad', 'mood_neutral', 'mood', 'mood'];   // U5: registry names
-  const HINT_TEXT = { dredgeFill: 'Dredge spoil from the bayou raises marsh to dry land in ten days. Ecology pays for it.', saveUnavailable: 'Saves unavailable in this browser mode', perfMode: 'Performance mode', mute: 'Sound on · Shift+M to mute', pauseToPlan: 'Pause to plan', desireLine: 'Students want a path here' };
+  const HINT_TEXT = { dredgeFill: 'Fill Land: spoil from the bayou raises marsh to dry, buildable ground in ten days. Ecology pays for it.', saveUnavailable: 'Saves unavailable in this browser mode', perfMode: 'Performance mode', mute: 'Sound on · Shift+M to mute', pauseToPlan: 'Pause to plan', desireLine: 'Students want a path here' };
   const PANEL_KEYS = { budget: 'Budget', season: 'Season', storm: 'Storm', land: 'Land Office', almanac: 'Almanac', milestones: 'Milestones', log: 'Log', settings: 'Settings', howto: 'How to play', about: 'About', debug: 'Debug' };   // L2: land; U2: log
   // UI refresh U5: every icon comes from the one registry, BSU.icons (src/js/icons.js); `icon(name, cls)` below is the short local name for icons.get
   const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -42695,8 +42848,12 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     const reason = el('div', 'mo-reason', ''); reason.id = 'menu-reason';
     const grid = el('div', 'menu-grid'); grid.id = 'menu-grid';
     const note = el('div', 'menu-note', ''); note.id = 'menu-note';
-    p.appendChild(head); p.appendChild(title); p.appendChild(sum); p.appendChild(bar); p.appendChild(reason); p.appendChild(grid); p.appendChild(note);
-    E['menu-overlay'] = p; E['btn-menu-close'] = x; E['menu-title'] = title; E['menu-sum'] = sum; E['menu-presets'] = pre; E['menu-count'] = count; E['menu-reason'] = reason; E['menu-grid'] = grid; E['menu-note'] = note; return p;
+    const how = el('div', 'mo-how'); how.id = 'menu-how'; how.appendChild(el('div', 'k', 'How this works'));
+    how.appendChild(el('div', 'mo-how-t', 'Each dish has a cost per plate, a prep time and an appeal; the menu uses their averages. Cost is what the kitchen spends on every meal, so it comes straight out of the budget each month. Prep is how long a plate takes: a slower menu feeds fewer students a day, which cuts dining capacity. Appeal makes nearby students happier and brings in a few more applicants.'));
+    const delta = el('div', 'mo-delta', ''); delta.id = 'menu-delta';
+    const therm = el('div', 'mo-therm'); therm.id = 'menu-therm'; const thl = el('span', 'mo-therm-l', 'Appeal'); const tk = el('span', 'mo-track'); const tf = el('span', 'mo-fill'); tf.id = 'menu-fill'; tk.appendChild(tf); const tn = el('span', 'mo-therm-n', ''); tn.id = 'menu-therm-n'; therm.appendChild(thl); therm.appendChild(tk); therm.appendChild(tn);
+    p.appendChild(head); p.appendChild(title); p.appendChild(sum); p.appendChild(how); p.appendChild(delta); p.appendChild(therm); p.appendChild(bar); p.appendChild(reason); p.appendChild(grid); p.appendChild(note);
+    E['menu-overlay'] = p; E['btn-menu-close'] = x; E['menu-title'] = title; E['menu-sum'] = sum; E['menu-how'] = how; E['menu-delta'] = delta; E['menu-therm'] = therm; E['menu-fill'] = tf; E['menu-therm-n'] = tn; E['menu-presets'] = pre; E['menu-count'] = count; E['menu-reason'] = reason; E['menu-grid'] = grid; E['menu-note'] = note; return p;
   }
   function buildChips() {
     const perf = el('div', 'chip hidden', ''); perf.id = 'perf-chip'; const pm = el('div', 'chip hidden', 'Performance mode'); pm.id = 'perfmode-chip';
@@ -43013,7 +43170,14 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     else M.selectTool(s, t && t.id === id ? null : id);
     return true;
   }
-  function unlockText(reason) { const r = String(reason || 'later'); return /^unlocks?\b/i.test(r) ? r : 'Unlocks: ' + r; }
+  /** quick wins (S1): the plain line on a greyed card: "Unlocks at 1,200 students", "Unlocks at 2,500 students and prestige 35", "Unlocks when the College of Science is built" */
+  function unlockText(reason) {
+    const r = String(reason || 'later');
+    if (/^unlocks?\b/i.test(r)) return r;
+    let m = /^Reach (.+)$/i.exec(r); if (m) return 'Unlocks at ' + m[1];
+    m = /^Build the (.+)$/i.exec(r); if (m) return 'Unlocks when the ' + m[1] + ' is built';
+    return 'Unlocks: ' + r;
+  }
 
   // ---------------------------------------------------------------------------
   // DOM listeners → the machine (pointer / wheel / keys / gestures)
@@ -43079,11 +43243,11 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     on('power:blackout', function () { alertAt = -1e9; }); on('power:restored', function () { alertAt = -1e9; });
     on('building:flooded', function () { alertAt = -1e9; }); on('building:dried', function () { alertAt = -1e9; });
     on('coverage:changed', function () { inspDirty = true; });
-    on('building:placed', function () { paletteDirty = paletteDirty || false; inspDirty = true; needsAt = -1e9; bm.dirty = true; });
+    on('building:placed', function () { paletteDirty = true; inspDirty = true; needsAt = -1e9; bm.dirty = true; });
     on('building:complete', function () { needsAt = -1e9; bm.dirty = true; });
     on('building:menu', function () { needsAt = -1e9; inspAt = -1e9; });   // P6: a new card moves the Dining gauge and the inspect Menu section at once
     on('coverage:changed', function () { needsAt = -1e9; });
-    on('building:removed', function () { if (insp && insp.kind === 'building') { const s = stateOf(); if (s && !call('buildings', 'get', s, insp.id)) M.closeInspect(); } });
+    on('building:removed', function () { paletteDirty = true; bm.dirty = true; if (insp && insp.kind === 'building') { const s = stateOf(); if (s && !call('buildings', 'get', s, insp.id)) M.closeInspect(); } });
     on('ui:ticker', function () { tk.lastLen = -1; const s = stateOf(); if (s && s.ui && s.ui.panel === 'log' && dom()) refreshPanel(s, 'log'); });   // U2: the Log panel re-reads at once; the news snackbar follows in update
     on('save:written', function (p) { const s = stateOf(); if (s && p && p.slot && String(p.slot).indexOf('auto') !== 0 && String(p.slot)[0] !== '_') M.notify(s, { kind: 'info', text: 'Saved', ttl: 3000 }); });
     on('save:loaded', function () { if (titleOn) M.showTitle(false); });
@@ -43733,7 +43897,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     let first = String(pl.skipped[0].reason || 'cannot build here'), n = 0;
     if (/^Not laid: /.test(first)) { for (let k = 0; k < pl.skipped.length; k++) if (!/^Not laid: /.test(String(pl.skipped[k].reason))) { first = String(pl.skipped[k].reason); break; } }   // crossings pass: the refused crossing's own reason, not "past it"
     for (let k = 0; k < pl.skipped.length; k++) if (pl.skipped[k].reason === first) n++;
-    const noun = first === 'Use a Boardwalk or a bridge' ? 'marsh ' : first === 'Not on water' ? 'water ' : '';
+    const noun = /^Use a Boardwalk or a bridge/.test(first) ? 'marsh ' : first === 'Not on water' ? 'water ' : '';
     return n + ' ' + noun + (n === 1 ? 'tile' : 'tiles') + ' skipped: ' + first.charAt(0).toLowerCase() + first.slice(1);
   }
   // crossings pass: a crossing names both banks — "Near bank: connected · Far bank: ties in (3 tiles)" (near = where the drag started)
@@ -43931,6 +44095,19 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     for (const key of ['cheap', 'classic', 'chef']) { const pr = presets[key]; if (pr && pr.dishes.slice(0, ms.cap).sort().join() === have) return key; }
     return null;
   }
+  /** quick wins (S12): the menu's cost against the standard menu: {perMeal, monthly, text}; "Menu cost +$1.20 a meal · +$14k a month". Monthly = this kitchen's plates a month at the cost difference (a hall that has served nothing yet is estimated from its daily throughput) */
+  M.menuDelta = function (s, b, ms) {
+    const std = (((BSU.params && BSU.params.econ && BSU.params.econ.menu) || {}).tier || {}).standard || { cost: 6 };
+    const per = Math.round((fin(ms.meanCost, 0) - fin(std.cost, 6)) * 100) / 100;
+    const food = (b && call('economy', 'foodCostOf', s, b.id)) || { plates: 0 };
+    const plates = fin(food.plates, 0) > 0 ? fin(food.plates, 0) : fin(ms.throughput, 0) * 30;
+    const mo = Math.round(per * plates / 1000) * 1000;
+    const sg = function (v) { return v > 0 ? '+' : v < 0 ? '\u2212' : ''; };
+    const text = per === 0 ? 'Menu cost matches the standard menu ($' + fin(std.cost, 6).toFixed(2) + ' a meal)' : 'Menu cost ' + sg(per) + '$' + Math.abs(per).toFixed(2) + ' a meal \u00b7 ' + sg(mo || per) + money(Math.abs(mo)) + ' a month';
+    return { perMeal: per, monthly: mo, text: text };
+  };
+  /** quick wins (S12): the appeal thermometer: appeal 1-4 maps to 0-100 %, band low (green) under a third, full (gold) from two thirds up, mid (purple) between */
+  M.appealMeter = function (appeal) { const a = clamp(fin(appeal, 1), 1, 4), t = (a - 1) / 3; return { pct: Math.round(t * 100), appeal: Math.round(a * 10) / 10, band: t < 1 / 3 ? 'low' : t >= 2 / 3 ? 'full' : 'mid' }; };
   /** menu layout pass: the one-line summary the inspect panel and the overlay share — "Serves ~1,200/day · appeal ★★☆☆ · food $78k/mo · Campus Classic" */
   function menuSummary(s, b, ms) {
     const presets = (BSU.data && BSU.data.menuPresets) || {}, key = menuPresetKey(ms), food = call('economy', 'foodCostOf', s, b.id) || { total: 0 };
@@ -43983,6 +44160,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     if (!b || !ms) { M.closeMenuEditor(); return; }
     const r = rowOf(b.type) || { name: b.type };
     setText(E['menu-title'], (b.name || r.name) + ' · Menu'); setText(E['menu-sum'], menuSummary(s, b, ms));
+    setText(E['menu-delta'], M.menuDelta(s, b, ms).text);
+    { const am = M.appealMeter(ms.meanAppeal), fl = E['menu-fill']; if (fl && fl.style) { fl.style.width = Math.max(am.pct, 4) + '%'; fl.style.backgroundSize = (10000 / Math.max(am.pct, 4)) + '% 100%'; } E['menu-therm'].dataset.band = am.band; setText(E['menu-therm-n'], am.appeal.toFixed(1) + ' of 4'); }
     // presets (built once)
     const pre = E['menu-presets'];
     if (!pre.children.length) for (const key of ['cheap', 'classic', 'chef']) {
@@ -44152,7 +44331,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         if (t.flags & BSU.FLAG.WETLAND_ORIGINAL) body.appendChild(row('Wetland', 'original marsh'));
         if (t.flags & BSU.FLAG.PRESERVE) body.appendChild(row('Preserve', 'protected'));
         if (!cs) body.appendChild(row('Drains to', String(t.drainsTo || 'ground')));
-        const can = t.type === T.MARSH ? 'Boardwalks, levees, canals; buildings on Pilings' : (t.type === T.OPEN_WATER || t.type === T.BAYOU) ? 'Boardwalk bridges, a Surge Barrier' : t.type === T.POND ? 'nothing — it is a pond' : 'anything with a path on its edge';
+        const can = t.type === T.MARSH ? 'Boardwalks, levees, canals; buildings on Pilings; or raise it with Fill Land' : (t.type === T.OPEN_WATER || t.type === T.BAYOU) ? 'Boardwalk bridges, a Surge Barrier' : t.type === T.POND ? 'nothing — it is a pond' : 'anything with a path on its edge';
         if (!cs) body.appendChild(row('Can build', can));
       }
     } else if (kind === 'agent') {
@@ -44261,9 +44440,13 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   function unlockOf(s, id) { const u = call('buildings', 'unlocked', s, id); return u ? { ok: u.ok !== false, reason: u.reason || '' } : { ok: true, reason: '' }; }
   /** pure rule: a tab shows when introduced and (essentials or ≥ 1 unlocked row) */
   function tabVisible(tabId, introduced, unlockedCount) { return !!introduced && (tabId === 'essentials' || unlockedCount > 0); }
+  /** quick wins (S14): how many of each type stand on the campus (a Build card's top-right "×3"; nothing for a drag / paint tool, nothing at zero) */
+  function ownedCounts(s) { const m = {}; try { for (const b of (call('buildings', 'list', s) || [])) if (b && b.type) m[b.type] = (m[b.type] || 0) + 1; } catch (e) { /* stub */ } return m; }
+  function ownedBadge(r, own) { const n = r && r.kind === 'footprint' ? fin(own[r.id], 0) : 0; if (n <= 0) return null; const b = el('span', 'owned', '\u00d7' + n); b.title = n + (n === 1 ? ' stands' : ' stand') + ' on your campus'; return b; }
+  const ALWAYS_TABS = { colleges: 1, arts: 1 };   // quick wins (S1): these two tabs show from a new game with every card greyed and a line saying what unlocks it
   function visibleTabs(s) {
     const out = []; const intro = (s.ui && s.ui.tabsIntroduced) || {};
-    for (const t of tabsData()) { let n = 0; for (const id of t.rows) if (id !== 'founders_hall' && unlockOf(s, id).ok) n++; if (tabVisible(t.id, intro[t.id], n)) out.push(t); }
+    for (const t of tabsData()) { let n = 0; for (const id of t.rows) if (id !== 'founders_hall' && unlockOf(s, id).ok) n++; if (tabVisible(t.id, intro[t.id], n) || (ALWAYS_TABS[t.id] && intro[t.id])) out.push(t); }
     return out;
   }
   function currentTab(s) { const vis = visibleTabs(s); if (!vis.length) return null; const cur = vis.find(function (t) { return t.id === s.ui.paletteTab; }); return cur || vis[0]; }
@@ -44288,9 +44471,9 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     try {
       const s = state || stateOf(); if (!dom() || !s || !s.ui) return;
       paletteDirty = false;
-      const vis = visibleTabs(s), cur = currentTab(s); const reco = recommend(s);
+      const vis = visibleTabs(s), cur = currentTab(s); const reco = recommend(s), own = ownedCounts(s);
       if (cur && s.ui.paletteTab !== cur.id) s.ui.paletteTab = cur.id;
-      const key = vis.map(function (t) { return t.id; }).join(',') + '|' + (cur ? cur.id : '') + '|' + (cur ? cur.rows.map(function (id) { const u = unlockOf(s, id); return id + (u.ok ? '+' : '-' + u.reason) + (reco[id] || ''); }).join(',') : '');
+      const key = vis.map(function (t) { return t.id; }).join(',') + '|' + (cur ? cur.id : '') + '|' + (cur ? cur.rows.map(function (id) { const u = unlockOf(s, id); return id + (u.ok ? '+' : '-' + u.reason) + (reco[id] || '') + (own[id] || ''); }).join(',') : '');
       palRecoKey = JSON.stringify(reco); palRecoAt = clock;
       if (key === paletteKey) { refreshPips(s); return; }
       const hadKb = kb.in;
@@ -44314,6 +44497,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
         if (u.ok) { const cost = el('div', 'cost', money(r.cost)); if (isRunRow(r)) cost.appendChild(el('span', 'per', '/tile')); it.appendChild(cost); }
         else { const cd = el('div', 'cost cond'); cd.appendChild(el('span', 'why', unlockText(u.reason))); it.appendChild(cd); }
         if (reco[id]) { const st = el('span', 'star'); st.title = badgeText(reco[id]); st.appendChild(icon('star', 'sm')); it.appendChild(st); }
+        { const ob = ownedBadge(r, own); if (ob) it.appendChild(ob); }
         it.addEventListener('click', function () { armCard(stateOf(), id, false); });
         it.addEventListener('focus', function () { kb.id = id; kb.in = true; });
         it.addEventListener('pointerenter', function (ev) { itemHover = { key: 'item:' + id, id: id, since: clock, px: fin(ev.clientX, 0), py: fin(ev.clientY, 0) }; try { const q = it.getBoundingClientRect(); itemHover.ax = q.left + q.width / 2; itemHover.ay = q.top - 8; } catch (e) { /* stub */ } });
@@ -44659,7 +44843,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   function buildBuildMenu() {
     const m = el('div', 'hidden bottom-sheet expanded'); m.id = 'build-menu'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-label', 'Build');
     const hr = el('div', 'handle-row'); const handle = handleBtn('bm-handle', 'Collapse to the quick bar (Shift+G)'); hr.appendChild(handle);
-    const head = el('div', 'bm-head'); head.appendChild(el('div', 'bm-title', 'Build')); const sub = el('div', 'bm-sub', 'Pick a category, then a building. The star marks what the campus needs right now; greyed cards say what unlocks them.'); sub.id = 'bm-sub'; head.appendChild(sub);
+    const head = el('div', 'bm-head hd-band hd-build'); head.appendChild(el('div', 'bm-title', 'Build')); const sub = el('div', 'bm-sub', 'Pick a category, then a building. The star marks what the campus needs right now; greyed cards say what unlocks them.'); sub.id = 'bm-sub'; head.appendChild(sub);
     const field = el('label', 'text-field'); field.appendChild(icon('search')); const input = el('input'); input.id = 'bm-search'; input.type = 'search'; input.placeholder = 'Search buildings'; input.setAttribute('aria-label', 'Search buildings'); input.autocomplete = 'off'; input.spellcheck = false; field.appendChild(input);
     try {
       input.addEventListener('input', function () { M.searchBuildings(input.value); });
@@ -44733,7 +44917,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     const q = bm.query.split(/\s+/).filter(Boolean), out = [], seen = {};
     for (const t of vis) for (const id of t.rows) {
       if (!ok(id) || seen[id]) continue; const r = rowOf(id);
-      const hay = (r.name + ' ' + t.name + ' ' + (r.blurb || '') + ' ' + (r.desc || '') + ' ' + (r.programs ? r.programs.join(' ') : '') + ' ' + id).toLowerCase();
+      const hay = (r.name + ' ' + (r.keywords || '') + ' ' + t.name + ' ' + (r.blurb || '') + ' ' + (r.desc || '') + ' ' + (r.programs ? r.programs.join(' ') : '') + ' ' + id).toLowerCase();
       if (q.every(function (w) { return hay.indexOf(w) >= 0; })) { seen[id] = 1; out.push(id); }
     }
     return out;
@@ -44742,8 +44926,8 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     if (!dom() || !bm.open || !s || !s.ui) return;
     bm.dirty = false;
     const vis = visibleTabs(s), cur = currentTab(s); if (cur && s.ui.paletteTab !== cur.id) s.ui.paletteTab = cur.id;
-    const reco = recommend(s); const rows = bmRows(s, vis, cur);
-    const key = vis.map(function (t) { return t.id + (s.ui.newPips[t.id] ? '!' : ''); }).join(',') + '|' + (bm.query ? 'q:' + bm.query : (cur ? cur.id : '')) + '|' + rows.map(function (id) { const u = unlockOf(s, id); return id + (u.ok ? '+' : '-' + u.reason) + (reco[id] || ''); }).join(',') + '|' + fin(s.economy && s.economy.cash, 0);
+    const reco = recommend(s), own = ownedCounts(s); const rows = bmRows(s, vis, cur);
+    const key = vis.map(function (t) { return t.id + (s.ui.newPips[t.id] ? '!' : ''); }).join(',') + '|' + (bm.query ? 'q:' + bm.query : (cur ? cur.id : '')) + '|' + rows.map(function (id) { const u = unlockOf(s, id); return id + (u.ok ? '+' : '-' + u.reason) + (reco[id] || '') + (own[id] || ''); }).join(',') + '|' + fin(s.economy && s.economy.cash, 0);
     if (key !== bm.key) {
       bm.key = key; kbKeep = true;
       try {
@@ -44771,6 +44955,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
           if (u.ok) { const reqs = el('div', 'bm-reqs'); for (const q of requirementsOf(r)) { const sp = el('span', 'bm-req'); sp.appendChild(icon(reqIcon(q), 'sm')); if (REQ_LABEL[q.glyph]) sp.appendChild(el('span', 'rq-l', REQ_LABEL[q.glyph])); sp.title = q.text; reqs.appendChild(sp); } if (r.w > 1 || r.h > 1) { const fp = el('span', 'bm-req fp', r.w + '×' + r.h); fp.title = 'Footprint ' + r.w + '×' + r.h + ' tiles' + (r.rotatable ? ' (R rotates)' : ''); reqs.appendChild(fp); } c.appendChild(reqs); }
           else { const lk = el('div', 'bm-lock'); lk.appendChild(el('span', null, unlockText(u.reason))); c.appendChild(lk); }
           if (reco[id]) { const st = el('span', 'bm-star star'); st.title = badgeText(reco[id]); st.appendChild(icon('star', 'sm')); c.appendChild(st); }
+          { const ob = ownedBadge(r, own); if (ob) c.appendChild(ob); }
           c.addEventListener('click', function () { armCard(stateOf(), id, false); });
           c.addEventListener('pointerenter', function () { bm.hover = id; }); c.addEventListener('pointerleave', function () { if (bm.hover === id) bm.hover = null; });
           c.addEventListener('focus', function () { bm.hover = id; kb.id = id; kb.in = true; });
@@ -45115,11 +45300,14 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     setText(e, parts.join(' · ') + ' · show'); show(e, true);
   }
   /** U2: the Alerts badge on its icon: the open count in error, a success dot when all clear; the rows below are built whether or not the popover is open (cheap: keyed) */
+  /** quick wins (S8): the bell is red when any open issue is urgent (severity 3) or five or more are open */
+  M.ALERT_RED_COUNT = 5;
+  M.alertsRed = function (main) { const l = main || []; if (l.length >= M.ALERT_RED_COUNT) return true; for (const it of l) if (it && fin(it.severity, 0) >= 3) return true; return false; };
   function refreshAlertsBadge(main, prog) {
     const b = E['alerts-badge']; if (!b) return;
-    const n = main.length; const k = n + '|' + (prog.length ? 'p' : '');
+    const n = main.length, red = M.alertsRed(main); const k = n + '|' + (prog.length ? 'p' : '') + (red ? 'r' : '');
     if (b.dataset.k === k) return; b.dataset.k = k;
-    setText(b, n ? String(n) : ''); cls(b, 'dot', !n); show(b, true);
+    setText(b, n ? String(n) : ''); cls(b, 'dot', !n); show(b, true); cls(E['btn-alerts'], 'alarm', red);   // quick wins (S8): the bell turns red when a lot needs fixing
     E['btn-alerts'].title = n ? 'Alerts: ' + n + (n === 1 ? ' issue' : ' issues') + ' (I cycles)' : (prog.length ? 'Alerts: no open issues, ' + prog.length + ' in progress' : 'Alerts: all clear');
   }
   function updateIssues(s) {
@@ -45484,6 +45672,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     if (!p.el && dom()) { const host = el('div', 'panel hidden'); host.id = 'panel-' + name; E['sheet-body'].appendChild(host); p.el = host; E['panel-' + name] = host; }   // U3: the panel lives in the sheet body (the ✕ and the title are the sheet's head)
     return p.el;
   }
+  const HEAD_BANDS = { budget: 'budget', season: 'season', storm: 'storm', land: 'land' };
   const PANEL_TITLES = { budget: 'Budget', season: 'Season', storm: 'Storm', land: 'Land Office', almanac: 'Almanac', milestones: 'Milestones', log: 'Log', settings: 'Settings', howto: 'How to play', about: 'About this build', debug: 'Debug' };
   /** U3: show the sheet in the state state.ui.panel names (null = the list): head title, back arrow, list vs panel host, the Menu icon's selected look, the FAB / pinned popovers stepping aside */
   function syncSheet() {
@@ -45491,6 +45680,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
     const s = stateOf(); const name = s && s.ui ? s.ui.panel : null; const on = sheet.open;
     show(E['menu-sheet'], on); cls(E['btn-menu'], 'selected', on); cls(E.app, 'sheet-open', on);   // U5: .sheet-open + .title-on = the title card dims and slides aside (CSS)
     cls(E['menu-sheet'], 'panel-state', on && !!name);
+    { const hd = E['sheet-head'], k = name && HEAD_BANDS[name]; if (hd) { cls(hd, 'hd-band', on && !!k); for (const n in HEAD_BANDS) cls(hd, 'hd-' + HEAD_BANDS[n], on && k === HEAD_BANDS[n]); } }   // quick wins (S7a): Budget and Season gold-to-purple, Storm grey-to-navy, Land green-to-brown
     setText(E['sheet-title'], name ? (PANEL_TITLES[name] || PANEL_KEYS[name] || name) : 'Menu');
     show(E['btn-sheet-back'], on && !!name && !titleOn);   // opened from the title screen there is no list to go back to
     show(E['sheet-list'], !name);
@@ -45631,7 +45821,7 @@ body.reduce-motion .coach-ring::after{animation:none !important;opacity:0}
   const HOW_GOAL = "Charter a university on the one dry ridge in a Louisiana swamp, and grow it into a flagship with 10,000 students and prestige 60. The swamp pushes back with floods, hurricanes and mosquitoes, so build for the water as much as for the students.";
   const HOW_GROUPS = [
     { h: 'Build', p: ['Pick a building (G) and click to place it. Drag to lay paths, roads and canals. A path or road clears the trees in its way.', "Everything must link to the Founders' Hall path. Build near a path and the game lays the tie for you. To cross water, drag a road, boardwalk or bridge bank to bank: both ends connect themselves."] },
-    { h: 'Survive the swamp', p: ['Rain floods low ground. Dig canals, add pumps, and use Dredge & Fill to raise marsh into dry land.', 'Close a levee ring before a hurricane lands, and keep mosquitoes down with ponds and bat houses.'] },
+    { h: 'Survive the swamp', p: ['Rain floods low ground. Dig canals, add pumps, and use Fill Land to raise marsh into dry land.', 'Close a levee ring before a hurricane lands, and keep mosquitoes down with ponds and bat houses.'] },
     { h: 'Grow', p: ['Beds, seats and dining set how many students can enroll, and tuition pays the bills.', 'Prestige comes from landmarks and winning football seasons. Buy more land at the Land Office (O).'] }
   ];
   /** the key table, one entry per column: k = the key chip, t = what it does, b = the data.keys bindings the row documents ([key, ctrl, shift, action]; ui.test checks every one against BSU.data.keys). N, I, Alt and the mouse are handled in keydown / the pointer machine, not data.keys */
